@@ -1230,3 +1230,21 @@ func TestLiteralPathspecsCommitOneSpecialFilePerChunk(t *testing.T) {
 		}
 	}
 }
+
+func TestGitEnvReplacesConflictingPathspecSettings(t *testing.T) {
+	t.Setenv("GIT_GLOB_PATHSPECS", "1")
+	t.Setenv("GIT_ICASE_PATHSPECS", "1")
+	env := gitEnv()
+	if slices.Contains(env, "GIT_GLOB_PATHSPECS=1") || slices.Contains(env, "GIT_ICASE_PATHSPECS=1") {
+		t.Fatalf("gitEnv retained conflicting pathspec settings: %v", env)
+	}
+	count := 0
+	for _, item := range env {
+		if item == "GIT_LITERAL_PATHSPECS=1" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("gitEnv literal pathspec count = %d, want 1", count)
+	}
+}

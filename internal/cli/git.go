@@ -24,7 +24,15 @@ func git(repo string, args ...string) (string, error) {
 // gitEnv keeps Git non-interactive: with terminal prompts disabled, a remote
 // without a credential helper fails fast instead of blocking on a prompt.
 func gitEnv() []string {
-	return append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_LITERAL_PATHSPECS=1")
+	env := make([]string, 0, len(os.Environ())+2)
+	for _, item := range os.Environ() {
+		key, _, _ := strings.Cut(item, "=")
+		if key == "GIT_LITERAL_PATHSPECS" || key == "GIT_GLOB_PATHSPECS" || key == "GIT_ICASE_PATHSPECS" || key == "GIT_NOGLOB_PATHSPECS" {
+			continue
+		}
+		env = append(env, item)
+	}
+	return append(env, "GIT_TERMINAL_PROMPT=0", "GIT_LITERAL_PATHSPECS=1")
 }
 
 // gitPath resolves git once per process: on Windows each lookup stats every
@@ -145,7 +153,7 @@ func hasUnpushedCommits(repo, remote, branch string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	out, err := git(repo, "ls-remote", "--heads", "--end-of-options", remote, "refs/heads/"+branch)
+	out, err := git(repo, "ls-remote", "--heads", remote, "refs/heads/"+branch)
 	if err != nil {
 		return false, err
 	}
@@ -153,7 +161,7 @@ func hasUnpushedCommits(repo, remote, branch string) (bool, error) {
 	if len(fields) == 0 || fields[0] == head {
 		return len(fields) == 0, nil
 	}
-	if _, err := git(repo, "fetch", "--quiet", "--no-tags", "--end-of-options", remote, "refs/heads/"+branch); err != nil {
+	if _, err := git(repo, "fetch", "--quiet", "--no-tags", remote, "refs/heads/"+branch); err != nil {
 		return false, err
 	}
 	remoteHead, err := git(repo, "rev-parse", "FETCH_HEAD")

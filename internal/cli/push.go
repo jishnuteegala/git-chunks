@@ -11,7 +11,7 @@ import (
 func pushWithRetry(ctx context.Context, repo, remote, branch string, retries int, logger *Logger, sleep func(context.Context, time.Duration) error) error {
 	var err error
 	for attempt := 0; ; attempt++ {
-		if _, err = git(repo, "push", "--end-of-options", remote, "HEAD:refs/heads/"+branch); err == nil {
+		if _, err = git(repo, "push", remote, "HEAD:refs/heads/"+branch); err == nil {
 			return nil
 		}
 		if attempt >= retries {
