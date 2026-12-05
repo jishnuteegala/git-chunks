@@ -78,8 +78,14 @@ func validateOptions(opts Options) error {
 	if strings.TrimSpace(opts.Remote) == "" && (opts.Push || opts.RemoteSet) {
 		return usageError("--remote must not be empty")
 	}
+	if strings.HasPrefix(opts.Remote, "-") {
+		return usageError("--remote must not start with -")
+	}
 	if opts.BranchSet && strings.TrimSpace(opts.Branch) == "" {
 		return usageError("--branch must not be empty")
+	}
+	if strings.HasPrefix(opts.Branch, "-") || strings.ContainsAny(opts.Branch, ":") {
+		return usageError("--branch must not be a refspec or start with -")
 	}
 	return nil
 }
@@ -229,7 +235,7 @@ func run(ctx context.Context, opts Options, stdout, stderr io.Writer, deps runDe
 				return fmt.Errorf("%w\nCommitted work is safe; rerun the same command to resume", err)
 			}
 			pushed = true
-			logger.Progress("    pushed to %s/%s", opts.Remote, branch)
+			logger.Progress("    pushed to %s/%s", redactRemote(opts.Remote), branch)
 			eta.add(deps.now().Sub(started), chunkSize(chunk))
 		}
 	}

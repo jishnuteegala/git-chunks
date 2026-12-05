@@ -1188,3 +1188,45 @@ func TestRunReportsStatusFailureInsideRepository(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateOptionsRejectsOptionLikeRemoteAndRefspecBranch(t *testing.T) {
+	base := Options{Repo: ".", MaxFiles: 1, Message: "chunk", Push: true, Remote: "origin"}
+	for _, change := range []func(*Options){
+		func(o *Options) { o.Remote = "--upload-pack=x" },
+		func(o *Options) { o.Branch = "-x" },
+		func(o *Options) { o.Branch = "main:main" },
+	} {
+		opts := base
+		change(&opts)
+		if err := validateOptions(opts); err == nil {
+			t.Fatalf("validateOptions(%+v) succeeded, want usage error", opts)
+		}
+	}
+}
+
+func TestRedactRemoteHidesCredentials(t *testing.T) {
+	got := redactRemote("https://user:secret@example.test/repo")
+	if strings.Contains(got, "secret") || !strings.Contains(got, "[redacted]@") {
+		t.Fatalf("redactRemote = %q", got)
+	}
+}
+
+func TestLiteralPathspecsCommitOneSpecialFilePerChunk(t *testing.T) {
+	repo := initRepo(t)
+	for _, name := range []string{"*", ":!a", "[ab]"} {
+		writeFile(t, repo, name, 10)
+	}
+	var out, errOut bytes.Buffer
+	if err := Run(Options{Repo: repo, MaxFiles: 1, Message: "chunk"}, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	if got := commitCount(t, repo, "HEAD"); got != "4" {
+		t.Fatalf("commit count = %s, want 4", got)
+	}
+	for i, name := range []string{"*", ":!a", "[ab]"} {
+		rev := fmt.Sprintf("HEAD~%d", 2-i)
+		if got := mustGit(t, repo, "show", "--format=", "--name-only", rev); strings.TrimSpace(got) != name {
+			t.Fatalf("%s paths = %q, want %q", rev, got, name)
+		}
+	}
+}

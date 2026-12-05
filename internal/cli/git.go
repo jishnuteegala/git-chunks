@@ -12,6 +12,10 @@ import (
 
 var credentialURL = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^/@\s]+@`)
 
+func redactRemote(remote string) string {
+	return credentialURL.ReplaceAllString(remote, `${1}[redacted]@`)
+}
+
 func git(repo string, args ...string) (string, error) {
 	out, err := gitRaw(repo, args...)
 	return strings.TrimSpace(out), err
@@ -20,7 +24,7 @@ func git(repo string, args ...string) (string, error) {
 // gitEnv keeps Git non-interactive: with terminal prompts disabled, a remote
 // without a credential helper fails fast instead of blocking on a prompt.
 func gitEnv() []string {
-	return append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	return append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_LITERAL_PATHSPECS=1")
 }
 
 // gitPath resolves git once per process: on Windows each lookup stats every
@@ -141,7 +145,7 @@ func hasUnpushedCommits(repo, remote, branch string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	out, err := git(repo, "ls-remote", "--heads", remote, "refs/heads/"+branch)
+	out, err := git(repo, "ls-remote", "--heads", "--end-of-options", remote, "refs/heads/"+branch)
 	if err != nil {
 		return false, err
 	}
@@ -149,7 +153,7 @@ func hasUnpushedCommits(repo, remote, branch string) (bool, error) {
 	if len(fields) == 0 || fields[0] == head {
 		return len(fields) == 0, nil
 	}
-	if _, err := git(repo, "fetch", "--quiet", "--no-tags", remote, "refs/heads/"+branch); err != nil {
+	if _, err := git(repo, "fetch", "--quiet", "--no-tags", "--end-of-options", remote, "refs/heads/"+branch); err != nil {
 		return false, err
 	}
 	remoteHead, err := git(repo, "rev-parse", "FETCH_HEAD")
@@ -160,9 +164,9 @@ func hasUnpushedCommits(repo, remote, branch string) (bool, error) {
 		return true, nil
 	}
 	if gitSuccess(repo, "merge-base", "--is-ancestor", head, remoteHead) {
-		return false, fmt.Errorf("remote %s/%s is ahead; integrate it before pushing", remote, branch)
+		return false, fmt.Errorf("remote %s/%s is ahead; integrate it before pushing", redactRemote(remote), branch)
 	}
-	return false, fmt.Errorf("local HEAD and remote %s/%s have diverged; integrate the remote before pushing", remote, branch)
+	return false, fmt.Errorf("local HEAD and remote %s/%s have diverged; integrate the remote before pushing", redactRemote(remote), branch)
 }
 
 func gitSuccess(repo string, args ...string) bool {
