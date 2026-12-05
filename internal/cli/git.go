@@ -12,6 +12,10 @@ import (
 
 var credentialURL = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^/@\s]+@`)
 
+func redactRemote(remote string) string {
+	return credentialURL.ReplaceAllString(remote, `${1}[redacted]@`)
+}
+
 func git(repo string, args ...string) (string, error) {
 	out, err := gitRaw(repo, args...)
 	return strings.TrimSpace(out), err
@@ -20,7 +24,15 @@ func git(repo string, args ...string) (string, error) {
 // gitEnv keeps Git non-interactive: with terminal prompts disabled, a remote
 // without a credential helper fails fast instead of blocking on a prompt.
 func gitEnv() []string {
-	return append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	env := make([]string, 0, len(os.Environ())+2)
+	for _, item := range os.Environ() {
+		key, _, _ := strings.Cut(item, "=")
+		if key == "GIT_LITERAL_PATHSPECS" || key == "GIT_GLOB_PATHSPECS" || key == "GIT_ICASE_PATHSPECS" || key == "GIT_NOGLOB_PATHSPECS" {
+			continue
+		}
+		env = append(env, item)
+	}
+	return append(env, "GIT_TERMINAL_PROMPT=0", "GIT_LITERAL_PATHSPECS=1")
 }
 
 // gitPath resolves git once per process: on Windows each lookup stats every
@@ -160,9 +172,9 @@ func hasUnpushedCommits(repo, remote, branch string) (bool, error) {
 		return true, nil
 	}
 	if gitSuccess(repo, "merge-base", "--is-ancestor", head, remoteHead) {
-		return false, fmt.Errorf("remote %s/%s is ahead; integrate it before pushing", remote, branch)
+		return false, fmt.Errorf("remote %s/%s is ahead; integrate it before pushing", redactRemote(remote), branch)
 	}
-	return false, fmt.Errorf("local HEAD and remote %s/%s have diverged; integrate the remote before pushing", remote, branch)
+	return false, fmt.Errorf("local HEAD and remote %s/%s have diverged; integrate the remote before pushing", redactRemote(remote), branch)
 }
 
 func gitSuccess(repo string, args ...string) bool {

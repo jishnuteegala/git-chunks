@@ -1188,3 +1188,63 @@ func TestRunReportsStatusFailureInsideRepository(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateOptionsRejectsOptionLikeRemoteAndRefspecBranch(t *testing.T) {
+	base := Options{Repo: ".", MaxFiles: 1, Message: "chunk", Push: true, Remote: "origin"}
+	for _, change := range []func(*Options){
+		func(o *Options) { o.Remote = "--upload-pack=x" },
+		func(o *Options) { o.Branch = "-x" },
+		func(o *Options) { o.Branch = "main:main" },
+	} {
+		opts := base
+		change(&opts)
+		if err := validateOptions(opts); err == nil {
+			t.Fatalf("validateOptions(%+v) succeeded, want usage error", opts)
+		}
+	}
+}
+
+func TestRedactRemoteHidesCredentials(t *testing.T) {
+	got := redactRemote("https://user:secret@example.test/repo")
+	if strings.Contains(got, "secret") || !strings.Contains(got, "[redacted]@") {
+		t.Fatalf("redactRemote = %q", got)
+	}
+}
+
+func TestLiteralPathspecsCommitOneSpecialFilePerChunk(t *testing.T) {
+	repo := initRepo(t)
+	for _, name := range []string{"*", ":!a", "[ab]"} {
+		writeFile(t, repo, name, 10)
+	}
+	var out, errOut bytes.Buffer
+	if err := Run(Options{Repo: repo, MaxFiles: 1, Message: "chunk"}, &out, &errOut); err != nil {
+		t.Fatal(err)
+	}
+	if got := commitCount(t, repo, "HEAD"); got != "4" {
+		t.Fatalf("commit count = %s, want 4", got)
+	}
+	for i, name := range []string{"*", ":!a", "[ab]"} {
+		rev := fmt.Sprintf("HEAD~%d", 2-i)
+		if got := mustGit(t, repo, "show", "--format=", "--name-only", rev); strings.TrimSpace(got) != name {
+			t.Fatalf("%s paths = %q, want %q", rev, got, name)
+		}
+	}
+}
+
+func TestGitEnvReplacesConflictingPathspecSettings(t *testing.T) {
+	t.Setenv("GIT_GLOB_PATHSPECS", "1")
+	t.Setenv("GIT_ICASE_PATHSPECS", "1")
+	env := gitEnv()
+	if slices.Contains(env, "GIT_GLOB_PATHSPECS=1") || slices.Contains(env, "GIT_ICASE_PATHSPECS=1") {
+		t.Fatalf("gitEnv retained conflicting pathspec settings: %v", env)
+	}
+	count := 0
+	for _, item := range env {
+		if item == "GIT_LITERAL_PATHSPECS=1" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("gitEnv literal pathspec count = %d, want 1", count)
+	}
+}
