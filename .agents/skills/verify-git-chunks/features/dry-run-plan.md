@@ -18,12 +18,12 @@ anything.
   `Path`/`Size`), `size`, `uncompressed_bytes_estimate`, and
   `proposed_message`. `size`/`uncompressed_bytes_estimate` are raw byte
   counts (unlike the human-formatted text plan).
-- `plan-readonly` leaves the index, commits, and working tree untouched
-  and warns - on stderr - when staged changes exist instead of refusing;
-  staged files are still listed in the printed plan.
+- `plan-readonly` leaves the staged contents, commits, and working tree
+  unchanged and warns - on stderr - when staged changes exist instead of
+  refusing; staged files are still listed in the printed plan.
 - `plan-spacing` appends `expected total spacing delay: <min x (N-1)>-<max x (N-1)>` when
-  `--spacing` is set and the plan holds more than one chunk (a single
-  duration like `--spacing 45s` prints `45s-45s`).
+  `--spacing` is set and the plan holds more than one chunk (for two
+  chunks, a single duration like `--spacing 45s` prints `45s-45s`).
 
 ## How to get to it (user POV)
 
@@ -67,3 +67,7 @@ Preconditions:
   estimate; do not treat either as a wire-size guarantee.
 - `--dry-run -p` is legal and touches no remote - it returns before
   branch resolution, so no `ls-remote` traffic happens at all.
+- `git status` may refresh cached stat metadata in `.git/index`; the
+  read-only promise is about logical staged contents, not a byte-identical
+  index file. An explicitly requested `--log` file is also created or
+  appended even for a dry run.
