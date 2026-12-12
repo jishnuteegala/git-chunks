@@ -28,12 +28,12 @@ Preconditions:
 - For ordering proof, install a `pre-receive` hook in `remote.git` that appends each input line's new object ID and ref name to a scratch `pushes.log` before accepting.
   Commit-graph order alone cannot prove separate pushes because each new chunk is necessarily a descendant of the previous commit.
 
-- **Chunked push.** Create two files and run `$BIN -C scratch/push/work -n 1 -p`.
+- **Chunked push.** Create two files and run `"$BIN" -C scratch/push/work -n 1 -p`.
   `git -C scratch/push/remote.git log --oneline main` lists `chunk (2/2)`, `chunk (1/2)`, `init`, and `pushes.log` has two separate one-ref records.
 - **Unpushed first.** Commit one local commit manually, add a pending file, then run with `-p`.
   The next `pushes.log` record carries the manual commit's object ID, and the following record carries the final chunk commit's object ID.
 - **Failed push preserves commits.** In a synchronized fixture, create two new unstaged files.
-  Install or configure a `pre-receive` hook that accepts the first chunk push and rejects the second, then run `$BIN -C scratch/push/work -n 1 -p --retries 0`.
+  Install or configure a `pre-receive` hook that accepts the first chunk push and rejects the second, then run `"$BIN" -C scratch/push/work -n 1 -p --retries 0`.
   Exit code is 1.
   The local log holds both chunk commits, the remote holds only the first, and the working tree is clean.
   Disable the rejection and rerun the same command.

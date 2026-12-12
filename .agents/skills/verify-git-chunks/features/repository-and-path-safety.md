@@ -22,19 +22,19 @@ Preconditions:
 - Doctor passed; `RUN_DIR` with `scratch/` and `evidence/` exists; fixtures made with `mkrepo subdir`, `mkrepo pathspec`, and `mkrepo args` provide the scratch worktrees.
 
 - **Subdirectory root.** Commit a root `README` and `sub/README`, then change the root file and add root and nested pending files.
-  Run `$BIN -C scratch/subdir/work/sub -n 1 --dry-run --json`.
+  Run `"$BIN" -C scratch/subdir/work/sub -n 1 --dry-run --json`.
   The JSON paths are root-relative (`README`, `root.txt`, `sub/a.txt`), not paths prefixed by or resolved inside `sub/`, and the root file carries its root-based byte size.
   Run `(cd scratch/subdir/work/sub && "$BIN" -n 1)`.
   The whole worktree ends clean.
 - **Literal pathspecs.** Create `[ab]` plus decoy files named `a` and `b` in `scratch/pathspec/work`.
   On platforms that permit them, also create literal files named `*` and `:!a`.
-  Run `$BIN -C scratch/pathspec/work -n 1`.
+  Run `"$BIN" -C scratch/pathspec/work -n 1`.
   Inspect each commit with byte-aware output such as `git ls-files -z` or per-commit `git show --format= --name-only`.
   Every commit contains exactly one file.
   The commit containing `[ab]` does not contain either decoy, and `git status --porcelain` is empty.
-- **Push argument validation.** Run `$BIN -C scratch/args/work -n 1 -p --remote --upload-pack=x`.
+- **Push argument validation.** Run `"$BIN" -C scratch/args/work -n 1 -p --remote --upload-pack=x`.
   Exit code is 2 and stderr is exactly `git-chunks: --remote must not start with -`.
-  Run `$BIN -C scratch/args/work -n 1 -p --branch main:main`.
+  Run `"$BIN" -C scratch/args/work -n 1 -p --branch main:main`.
   Exit code is 2 and stderr is exactly `git-chunks: --branch must not be a refspec or start with -`.
   Repeat with `--branch -x` and expect the same exit and stderr.
   Both stdout files are empty, neither repository state nor remote state changes, and an explicitly passed `--log` path is not created because validation runs before logger setup.

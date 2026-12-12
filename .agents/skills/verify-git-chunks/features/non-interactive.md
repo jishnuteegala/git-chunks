@@ -25,14 +25,14 @@ Preconditions:
 - Create the pending file but do not stage it.
   A staged file makes the index guard return before the remote is contacted.
 
-- **401 fails fast.** With the isolated config, run `$BIN -C scratch/creds/work -n 1 -p`.
+- **401 fails fast.** With the isolated config, run `"$BIN" -C scratch/creds/work -n 1 -p`.
   The command returns exit 1 within seconds - not a hang - and stderr carries the substring `terminal prompts disabled`.
   The full line is `git-chunks: could not check for existing unpushed commits; no new commits were created: git command failed: exit status 128: fatal: could not read Username for 'http://...': terminal prompts disabled`.
   `git -C scratch/creds/work log` shows only `init` because this fixture denies the initial `ls-remote`, before any chunk is created.
   The failure is outside the push-retry loop, so no retry wraps it - it returns immediately.
 - **Prompt would fire without the guard.** In a real terminal, sanity-check the fixture with `GIT_TERMINAL_PROMPT=1 git -C scratch/creds/work ls-remote origin` against the same 401 server and confirm that Git asks for a username.
   Do not use `GIT_TERMINAL_PROMPT=`: an empty Git Boolean value is false and still disables prompts.
-- **Hooks inherit the environment.** Put a pre-commit hook in a fixture that writes `$GIT_TERMINAL_PROMPT` to a scratch file and exits 0, then run `$BIN -C <fixture> -n 1`.
+- **Hooks inherit the environment.** Put a pre-commit hook in a fixture that writes `$GIT_TERMINAL_PROMPT` to a scratch file and exits 0, then run `"$BIN" -C <fixture> -n 1`.
   The file contains `0`, proving hooks spawned by Git inherit the non-interactive environment.
 - **Local remotes unaffected.** The `mkrepo` fixtures push over filesystem paths and need no credentials; push drives elsewhere in the map keep working under the same environment.
 

@@ -38,11 +38,11 @@ Preconditions:
 - Doctor passed; `RUN_DIR` with `scratch/` and `evidence/` exists; a
   fixture made with `mkrepo plan` provides `scratch/plan/work`.
 
-- **Text plan.** Create files of known sizes and run `$BIN -C
+- **Text plan.** Create files of known sizes and run `"$BIN" -C
   scratch/plan/work -n 2 --dry-run`. stdout lists `[i/N]` chunks with
   per-file sizes and ends `Dry run: no commits made.`; `git -C
   scratch/plan/work log --oneline` still shows only `init`.
-- **JSON plan.** Run `$BIN -C scratch/plan/work -n 2 --dry-run
+- **JSON plan.** Run `"$BIN" -C scratch/plan/work -n 2 --dry-run
   --json > evidence/plan.json`. The file parses as a JSON array whose
   entries carry the documented keys; `proposed_message` reads
   `chunk (i/N)`.
