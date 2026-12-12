@@ -35,12 +35,12 @@ Preconditions:
   `scratch/demo/remote.git`.
 
 - **File-count split.** Create three files in `scratch/demo/work` and
-  run `git-chunks -C scratch/demo/work -n 2`. `git -C scratch/demo/work
+  run `$BIN -C scratch/demo/work -n 2`. `git -C scratch/demo/work
   log --oneline` shows two commits `chunk (1/2)` and `chunk (2/2)` over
   `init`, and `git status --porcelain` is empty.
 - **Message prefix.** Repeat with `-m "import"`: the log shows
   `import (1/N)` style subjects.
-- **Index guard.** Stage any file (`git add`), then run `git-chunks -C
+- **Index guard.** Stage any file (`git add`), then run `$BIN -C
   scratch/demo/work -n 1`: exit code 1, stderr reads exactly
   `git-chunks: the Git index contains staged changes; unstage them
   before running git-chunks`, `git log` gains no commits, and the

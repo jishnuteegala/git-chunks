@@ -21,6 +21,7 @@ Preconditions:
 - Git config is isolated so no credential helper or askpass program can answer: set `GIT_CONFIG_NOSYSTEM=1`, point `HOME`, `USERPROFILE`, and `XDG_CONFIG_HOME` at an empty `scratch/home`, point `GIT_CONFIG_GLOBAL` at an empty file inside it, set `GIT_CONFIG_COUNT=0`, and clear `GIT_CONFIG_PARAMETERS`, `GIT_ASKPASS`, `SSH_ASKPASS`, and proxy variables for the driven command.
 - Pin the message locale with `LC_ALL=C` and `LANGUAGE=` when asserting the English `terminal prompts disabled` text.
 - A fixture made with `mkrepo creds` provides `scratch/creds/work`; repoint `origin` at the 401 server with `git -C scratch/creds/work remote set-url origin http://127.0.0.1:$(cat scratch/port.txt)/repo.git`.
+- Neutralize repository-local credential configuration with `git -C scratch/creds/work config credential.helper ''` and `git -C scratch/creds/work config core.askpass ''`.
 - Create the pending file but do not stage it.
   A staged file makes the index guard return before the remote is contacted.
 

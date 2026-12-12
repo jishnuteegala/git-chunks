@@ -36,7 +36,8 @@ Preconditions:
   Exit code is 2 and stderr is exactly `git-chunks: --remote must not start with -`.
   Run `$BIN -C scratch/args/work -n 1 -p --branch main:main`.
   Exit code is 2 and stderr is exactly `git-chunks: --branch must not be a refspec or start with -`.
-  Both stdout files are empty and neither repository state nor remote state changes.
+  Repeat with `--branch -x` and expect the same exit and stderr.
+  Both stdout files are empty, neither repository state nor remote state changes, and an explicitly passed `--log` path is not created because validation runs before logger setup.
 
 ## Gotchas
 

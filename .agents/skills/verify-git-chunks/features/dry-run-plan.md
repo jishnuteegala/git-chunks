@@ -38,17 +38,17 @@ Preconditions:
 - Doctor passed; `RUN_DIR` with `scratch/` and `evidence/` exists; a
   fixture made with `mkrepo plan` provides `scratch/plan/work`.
 
-- **Text plan.** Create files of known sizes and run `git-chunks -C
+- **Text plan.** Create files of known sizes and run `$BIN -C
   scratch/plan/work -n 2 --dry-run`. stdout lists `[i/N]` chunks with
   per-file sizes and ends `Dry run: no commits made.`; `git -C
   scratch/plan/work log --oneline` still shows only `init`.
-- **JSON plan.** Run `git-chunks -C scratch/plan/work -n 2 --dry-run
+- **JSON plan.** Run `$BIN -C scratch/plan/work -n 2 --dry-run
   --json > evidence/plan.json`. The file parses as a JSON array whose
   entries carry the documented keys; `proposed_message` reads
   `chunk (i/N)`.
-- **Read-only guarantee.** After any plan drive, `git -C
-  scratch/plan/work status --porcelain` still lists the pending files
-  and `git diff --cached --name-only` is empty.
+- **Read-only guarantee.** After a plan drive that starts with an
+  empty index, `git -C scratch/plan/work status --porcelain` still
+  lists the pending files and `git diff --cached --name-only` is empty.
 - **Staged warning.** Stage a file, then dry-run: exit code stays 0, the
   plan prints, and stderr notes the staged index.
 - **Contract errors.** `--json` without `--dry-run` exits 2; running
@@ -69,5 +69,7 @@ Preconditions:
   branch resolution, so no `ls-remote` traffic happens at all.
 - `git status` may refresh cached stat metadata in `.git/index`; the
   read-only promise is about logical staged contents, not a byte-identical
-  index file. An explicitly requested `--log` file is also created or
-  appended even for a dry run.
+  index file. An explicitly requested `--log` file is opened or created
+  even for a dry run, but a clean successful plan performs no logger
+  writes; content appears only when a warning such as the staged-index
+  note is emitted.
