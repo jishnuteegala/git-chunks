@@ -1,6 +1,6 @@
 ---
 name: verify-git-chunks
-description: Verify user-facing behavior of git-chunks' CLI (chunked commits, dry-run plans, chunked push with resume, non-interactive failures) by building the real binary, driving scratch Git repositories, capturing transcripts and remote history as evidence, and cleaning up scratch state. Use for /verify-git-chunks, "verify the CLI", or "prove this feature works" on this repository.
+description: Verify user-facing behavior of git-chunks' CLI (chunked commits, dry-run plans, chunked push with resume, non-interactive failures, repository/path safety) by building the real binary, driving scratch Git repositories, capturing transcripts and remote history as evidence, and cleaning up scratch state. Use for /verify-git-chunks, "verify the CLI", or "prove this feature works" on this repository.
 ---
 
 # Verify git-chunks

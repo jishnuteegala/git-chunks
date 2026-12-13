@@ -69,3 +69,5 @@ behavior, then exactly four H2 sections in order:
   push existing unpushed commits first, and resume after a failed push.
 - [Non-interactive failures](./non-interactive.md) - a remote that would
   prompt for credentials fails fast instead of hanging.
+- [Repository and path safety](./repository-and-path-safety.md) -
+  subdirectory invocation, literal pathspecs, and push argument validation.
