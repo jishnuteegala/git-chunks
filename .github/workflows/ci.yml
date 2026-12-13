@@ -102,8 +102,8 @@ jobs:
           cd "$RUNNER_TEMP"
           curl -fsSLo actionlint.zip "https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION#v}_windows_amd64.zip"
           echo "${ACTIONLINT_WINDOWS_AMD64_SHA256}  actionlint.zip" | sha256sum --check
-          unzip -q actionlint.zip actionlint.exe
-          actionlint="$PWD/actionlint.exe"
+          powershell.exe -NoProfile -Command "Expand-Archive -LiteralPath actionlint.zip -DestinationPath actionlint-out"
+          actionlint="$PWD/actionlint-out/actionlint.exe"
           cd "$GITHUB_WORKSPACE"
           "$actionlint"
       - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
