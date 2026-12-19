@@ -2,20 +2,23 @@
 
 The core loop: git-chunks takes pending working-tree changes (unstaged
 and untracked), groups them into chunks by `--max-files` and/or
-`--max-size`, and creates one commit per chunk in order, refusing to run
-when the Git index already holds staged changes.
+`--max-size`, and creates one commit per chunk in order, refusing to
+commit when the Git index already holds staged changes.
 
 ## Sub-features
 
 - `chunk-count` groups at most `-n` files per commit.
-- `chunk-size` groups files so each commit stays under `-s` bytes
+- `chunk-size` groups files so each commit stays at or under `-s` bytes
   (pre-pack working-tree estimate).
 - `chunk-oversize` gives a single file larger than `-s` its own commit
   rather than splitting or failing.
 - `chunk-message` names each commit `<message> (i/total)` with `chunk`
   as the default prefix.
-- `index-guard` refuses a non-empty index with exit 1 before creating
-  any commit, and preserves working-tree changes.
+- `index-guard` refuses a committing run with exit 1 before creating any
+  commit when `git diff --cached` is non-empty, and preserves
+  working-tree changes.
+  A `--dry-run` only warns instead, and other validations (a detached
+  `HEAD` with `-p` and no `--branch`) can exit 2 before the guard fires.
 - `index-restore` empties the index again if an add or commit fails
   mid-run, keeping the working tree intact.
 
@@ -65,3 +68,10 @@ Preconditions:
 - A failed run must restore an empty index - always confirm `git diff
   --cached --name-only` is empty after any failure drive, not just that
   files still exist.
+- The guard measures non-empty `git diff --cached`, not every staged
+  index state: a staged submodule hidden by `diff.ignoreSubmodules=all`
+  or `submodule.<name>.ignore=all` slips past it (`=dirty` and
+  `=untracked` still list it), as do `git add -N` intent-to-add entries.
+- A `--log` path inside the worktree is created before scanning; when it
+  is unignored and untracked it joins the plan and ends up committed
+  mid-run. Keep proof logs outside the repo.

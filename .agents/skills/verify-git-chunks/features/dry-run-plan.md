@@ -73,3 +73,6 @@ Preconditions:
   even for a dry run, but a clean successful plan performs no logger
   writes; content appears only when a warning such as the staged-index
   note is emitted.
+- A `--log` path inside the target repository is created before scanning,
+  so when it is unignored it lands in its own plan as an untracked file -
+  point the log outside the worktree when proving plan contents.
