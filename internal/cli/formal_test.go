@@ -276,9 +276,7 @@ func oracleParseSize(value string) (int64, bool) {
 	if v == "" {
 		return 0, false
 	}
-	if strings.HasSuffix(v, "B") {
-		v = v[:len(v)-1]
-	}
+	v = strings.TrimSuffix(v, "B")
 	if v == "" {
 		return 0, false
 	}
