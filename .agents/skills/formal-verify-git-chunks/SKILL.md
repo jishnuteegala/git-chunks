@@ -37,7 +37,7 @@ go test -count=1 -v -run '^TestFormal' ./internal/cli
 ```
 
 No fixtures, no Git subprocesses, and no network access.
-Runs in under 1 second after compilation on Linux, macOS, and Windows (Go 1.26+ per `go.mod`).
+Runs in about 2 seconds after compilation (measured 1.9s on Windows; Go 1.26+ per `go.mod`).
 The test file lives in `internal/cli/` so it can call the unexported functions directly and run automatically inside `go test ./...`, `go vet ./...`, `gofmt`, and `golangci-lint` in CI.
 
 ## Coverage record
@@ -57,6 +57,8 @@ Move this forward only after re-running the check and confirming the contracts s
 Not covered, on purpose:
 
 - `run()` orchestration, real Git index restoration (`restoreIndexAfterFailure`), `pendingFiles` porcelain `-z` parsing, `hasUnpushedCommits`, and `pushWithRetry` backoff execution against real repositories: these spawn real `git` processes and stay covered by `internal/cli/run_test.go` and the end-to-end live drives in `verify-git-chunks`.
+- Contract correctness of `validateOptions` itself: the boolean oracle is structurally similar to the implementation, so it detects implementation divergence across the 36,864-case domain but not a shared misreading of the CLI contract (mutation sensitivity is re-proven on every update, which guards accidental drift, not spec error).
+  The contract anchor is the documented CLI behavior (`--help` output, `AGENTS.md` product invariants) and the end-to-end drives in `verify-git-chunks`; a divergence between those sources and this suite is a finding against the oracle, not against the code.
 - `int64` overflow in `chunkFiles` (`currentSize+f.Size > maxSize` at `internal/cli/chunk.go:19`): the enumerated domain bounds total chunk sizes to `<= 2^54` (realistic filesystems).
   Passing synthetic `File.Size` values whose sum exceeds `math.MaxInt64` (for example `[{Size: math.MaxInt64}, {Size: 1}]` with `maxSize = 100`) wraps `currentSize+f.Size` negative and violates the size bound; keep this bound explicit unless `chunk.go` adds overflow-safe addition.
 - Non-decimal `strconv.ParseFloat` spellings (`0x1p10`, `1_000`) in `Size.Set` and case-insensitive environment variable matching (`git_glob_pathspecs`) on Windows in `gitEnv`.
