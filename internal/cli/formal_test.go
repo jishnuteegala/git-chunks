@@ -472,6 +472,26 @@ func TestFormalRedactRemoteContract(t *testing.T) {
 		}
 	}
 
+	// Userinfo with no host: what follows the `@` does not affect redaction,
+	// but pin the behavior for end-of-string and hostless-path forms.
+	for _, scheme := range schemes {
+		for _, cred := range creds {
+			for _, suffix := range []string{"", "/org/repo.git"} {
+				url := scheme + "://" + cred + "@" + suffix
+				wantURL := scheme + "://[redacted]@" + suffix
+
+				got := redactRemote(url)
+				cases++
+				if got != wantURL {
+					t.Fatalf("redactRemote(%q) = %q, want %q", url, got, wantURL)
+				}
+				if strings.Contains(got, cred) {
+					t.Fatalf("credential %q leaked in %q", cred, got)
+				}
+			}
+		}
+	}
+
 	// Non-credential strings must pass through untouched.
 	for _, safe := range []string{
 		"origin",

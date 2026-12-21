@@ -26,7 +26,7 @@ Fifth, `isTransientPushError` (`internal/cli/push.go`) partitions retryable netw
 - `TestFormalValidateOptionsContract`: all 128 combinations of the 7 boolean option flags crossed with criteria, option-like `--remote`, and option/refspec `--branch` values plus sweeps over `--repo`, `--message`, `--retries`, and `--spacing` (36,864 cases total), verified against an independent boolean contract oracle and `*UsageError` exit-code check.
 - `TestFormalSizeSetContract`: 3,591 combinations of whitespace, signs, decimal/boundary/overflow stems, and unit suffixes verified against an independent `math/big.Rat` specification plus receiver non-mutation on error.
 - `TestFormalSpacingContract`: 79 single/range duration combinations plus endpoint-reachability draws for `randomSpacing`.
-- `TestFormalRedactRemoteContract`: 456 scheme/credential/host/path/multi-URL combinations plus safe non-credential remotes.
+- `TestFormalRedactRemoteContract`: 506 scheme/credential/host/path/multi-URL combinations, including userinfo with no host (end-of-string and hostless-path forms), plus safe non-credential remotes.
 - `TestFormalGitEnvContract`: all 32 present/absent subsets of the 5 Git pathspec and terminal-prompt environment variables.
 - `TestFormalTransientPushErrorPartition`: all 8 documented transient phrases in multiple casings/wrappers versus permanent rejection errors.
 
@@ -38,7 +38,7 @@ go test -count=1 -v -run '^TestFormal' ./internal/cli
 
 No fixtures, no Git subprocesses, and no network access.
 Runs in about 2 seconds after compilation (measured 1.9s on Windows; Go 1.26+ per `go.mod`).
-The test file lives in `internal/cli/` so it can call the unexported functions directly and run automatically inside `go test ./...`, `go vet ./...`, `gofmt`, and `golangci-lint` in CI.
+The test file lives in `internal/cli/` so it can call the unexported functions directly and run automatically inside `go test ./...` in CI; `go vet`, `gofmt`, and `golangci-lint` check it along with the rest of the package but do not execute it.
 
 ## Coverage record
 
@@ -49,7 +49,7 @@ The test file lives in `internal/cli/` so it can call the unexported functions d
 | `internal/cli/size.go` | `Size.Set` | independent `math/big.Rat` spec + non-mutation on error (3,591 cases) |
 | `internal/cli/cli.go` | `parseSpacing` | independent duration-pair spec (73 cases) |
 | `internal/cli/push.go` | `randomSpacing`, `isTransientPushError` | inclusive bound + full endpoint reachability; transient vs permanent partition |
-| `internal/cli/git.go` | `redactRemote`, `gitEnv` | credential-free output oracle (456 cases); all 32 env-var subset masks |
+| `internal/cli/git.go` | `redactRemote`, `gitEnv` | credential-free output oracle (506 cases); all 32 env-var subset masks |
 
 **Sync commit:** `b92beb4` (committed 2026-12-19; verified in sync on 2026-12-21).
 Move this forward only after re-running the check and confirming the contracts still describe the covered code at the new commit.
