@@ -97,6 +97,8 @@ jobs:
         run: |
           node --test scripts/*.test.mjs
           bash -n scripts/install.sh scripts/uninstall.sh
+      - name: Check formal verification coverage
+        run: node scripts/formal-verify-coverage.mjs
       - name: Validate workflows
         run: |
           cd "$RUNNER_TEMP"

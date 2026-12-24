@@ -1,0 +1,10 @@
+{
+  "files": {
+    "internal/cli/chunk.go": "2497bc4b4a890e20f126b885645d4644c9e64c03cf5ec50789651ac4029435dc",
+    "internal/cli/run.go": "e352d951dd0ce2b2340d0f42cd9035ee503009d60f8dd7acc0c983da9056d32e",
+    "internal/cli/size.go": "197915cb9895f4a8396d9b52073906d627af2e2d5101748ce3a0192386839177",
+    "internal/cli/cli.go": "ff004450aba18110bdeda836cfa965b58dc4b159cc84365e07247265d27214c0",
+    "internal/cli/push.go": "fbb096ae7ada44d127b45cc4c31bc9e775791b635305a6e3d3301090e2d2b230",
+    "internal/cli/git.go": "c6508ca750f1278c6718806c15a28d56318be17b55223db83dd8ae1e5cd1fb03"
+  }
+}
