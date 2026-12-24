@@ -13,8 +13,8 @@ documentation updates are welcome.
 
 ## Development
 
-Requirements: Git and the Go version declared in `go.mod`. Node.js 24 is needed
-only for release-script tests.
+Requirements: Git and the Go version declared in `go.mod`.
+Node.js 24 is needed for repository-script tests and formal-verification coverage updates.
 
 ```sh
 git clone https://github.com/jishnuteegala/git-chunks.git
@@ -29,7 +29,8 @@ a pull request, run:
 gofmt -w cmd internal
 go vet ./...
 go test -race ./...
-node --test scripts/*.test.mjs  # when changing release or npm scripts
+node scripts/formal-verify-coverage.mjs  # when changing files pinned by formal verification
+node --test scripts/*.test.mjs  # when changing repository scripts
 git diff --check
 ```
 

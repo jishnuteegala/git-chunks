@@ -1,19 +1,30 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const root = join(import.meta.dirname, "..");
 const coveragePath = join(root, ".agents", "skills", "formal-verify-git-chunks", "coverage.json");
 const updateCommand = "node scripts/formal-verify-coverage.mjs --write";
-const coveredFiles = [
+const pinnedFiles = [
   "internal/cli/chunk.go",
   "internal/cli/run.go",
   "internal/cli/size.go",
   "internal/cli/cli.go",
   "internal/cli/push.go",
   "internal/cli/git.go",
+  "internal/cli/formal_test.go",
+];
+const oracleTests = [
+  "TestFormalChunkFilesContract",
+  "TestFormalValidateOptionsContract",
+  "TestFormalSizeSetContract",
+  "TestFormalSpacingContract",
+  "TestFormalRedactRemoteContract",
+  "TestFormalGitEnvContract",
+  "TestFormalTransientPushErrorPartition",
 ];
 const args = process.argv.slice(2);
 
@@ -27,17 +38,31 @@ function fail(message) {
   process.exit(1);
 }
 
-function digest(file) {
+function normalizeCrlf(bytes) {
+  const normalized = Buffer.allocUnsafe(bytes.length);
+  let length = 0;
+  for (let index = 0; index < bytes.length; index += 1) {
+    if (bytes[index] === 13 && bytes[index + 1] === 10) {
+      normalized[length] = 10;
+      index += 1;
+    } else {
+      normalized[length] = bytes[index];
+    }
+    length += 1;
+  }
+  return normalized.subarray(0, length);
+}
+
+function digest(file, base = root) {
   try {
-    const text = readFileSync(join(root, file), "utf8").replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-    return createHash("sha256").update(text).digest("hex");
+    return createHash("sha256").update(normalizeCrlf(readFileSync(join(base, file)))).digest("hex");
   } catch {
     fail(`formal verification coverage names missing or unreadable file: ${file}`);
   }
 }
 
-function fingerprints() {
-  return Object.fromEntries(coveredFiles.map((file) => [file, digest(file)]));
+function fingerprints(base = root) {
+  return Object.fromEntries(pinnedFiles.map((file) => [file, digest(file, base)]));
 }
 
 function readCoverage() {
@@ -57,23 +82,74 @@ function readCoverage() {
   if (coverage === null || typeof coverage !== "object" || Array.isArray(coverage) || coverage.files === null || typeof coverage.files !== "object" || Array.isArray(coverage.files)) {
     fail("formal verification coverage must be a JSON object with a `files` object.");
   }
+  const unexpectedFields = Object.keys(coverage).filter((key) => key !== "files");
+  if (unexpectedFields.length > 0) fail(`formal verification coverage has unexpected top-level fields: ${unexpectedFields.join(", ")}`);
 
   const entries = Object.entries(coverage.files).sort(([a], [b]) => a.localeCompare(b));
   for (const [file, hash] of entries) {
     if (typeof hash !== "string" || !/^[0-9a-f]{64}$/.test(hash)) fail(`formal verification coverage has an invalid sha256 for ${file}.`);
   }
   const pinned = new Set(entries.map(([file]) => file));
-  const missing = coveredFiles.filter((file) => !pinned.has(file));
+  const missing = pinnedFiles.filter((file) => !pinned.has(file));
   if (missing.length > 0) fail(`formal verification coverage is missing required pins: ${missing.join(", ")}`);
-  const extra = [...pinned].filter((file) => !coveredFiles.includes(file));
+  const extra = [...pinned].filter((file) => !pinnedFiles.includes(file));
   if (extra.length > 0) fail(`formal verification coverage has unexpected pins: ${extra.join(", ")}`);
   return entries;
 }
 
-function runOracle() {
-  const oracle = spawnSync("go", ["test", "-count=1", "-run", "^TestFormal", "./internal/cli"], { cwd: root, stdio: "inherit" });
+function snapshotOracleInputs() {
+  const snapshot = mkdtempSync(join(tmpdir(), "formal-verify-oracle-"));
+  try {
+    mkdirSync(join(snapshot, "internal"), { recursive: true });
+    copyFileSync(join(root, "go.mod"), join(snapshot, "go.mod"));
+    cpSync(join(root, "internal", "cli"), join(snapshot, "internal", "cli"), { recursive: true });
+    return snapshot;
+  } catch (error) {
+    rmSync(snapshot, { recursive: true, force: true });
+    fail(`formal verification oracle inputs could not be snapshotted: ${error.message}`);
+  }
+}
+
+function runOracle(cwd) {
+  const oracle = spawnSync("go", ["test", "-json", "-count=1", "-run", "^TestFormal", "./internal/cli"], { cwd, encoding: "utf8" });
   if (oracle.error) fail(`formal verification oracle could not start: ${oracle.error.message}`);
-  if (oracle.status !== 0) fail("formal verification oracle failed; coverage was not updated.");
+
+  const events = [];
+  const invalidLines = [];
+  for (const line of oracle.stdout.split("\n")) {
+    if (!line) continue;
+    try {
+      events.push(JSON.parse(line));
+    } catch {
+      invalidLines.push(line);
+    }
+  }
+
+  if (oracle.status !== 0) {
+    for (const event of events) {
+      if (typeof event.Output === "string") process.stderr.write(event.Output);
+    }
+    process.stderr.write(oracle.stderr);
+    for (const line of invalidLines) process.stderr.write(`${line}\n`);
+    fail("formal verification oracle failed; coverage was not updated.");
+  }
+  if (invalidLines.length > 0) fail("formal verification oracle produced malformed test evidence; coverage was not updated.");
+
+  const seen = new Set();
+  const passed = new Set();
+  for (const event of events) {
+    if (typeof event.Test !== "string" || !event.Test.startsWith("TestFormal") || event.Test.includes("/")) continue;
+    seen.add(event.Test);
+    if (event.Action === "pass") passed.add(event.Test);
+  }
+  const missing = oracleTests.filter((test) => !passed.has(test));
+  const unexpected = [...seen].filter((test) => !oracleTests.includes(test));
+  if (missing.length > 0 || unexpected.length > 0) {
+    const problems = [];
+    if (missing.length > 0) problems.push(`missing passes for ${missing.join(", ")}`);
+    if (unexpected.length > 0) problems.push(`unexpected tests ${unexpected.join(", ")}`);
+    fail(`formal verification oracle evidence does not match the pinned contract: ${problems.join("; ")}; coverage was not updated.`);
+  }
 }
 
 function writeCoverage(files) {
@@ -88,13 +164,15 @@ function writeCoverage(files) {
 }
 
 if (args[0] === "--write") {
-  const before = fingerprints();
-  runOracle();
+  const snapshot = snapshotOracleInputs();
+  process.once("exit", () => rmSync(snapshot, { recursive: true, force: true }));
+  const pinned = fingerprints(snapshot);
+  runOracle(snapshot);
   const after = fingerprints();
-  const changed = coveredFiles.filter((file) => before[file] !== after[file]);
+  const changed = pinnedFiles.filter((file) => pinned[file] !== after[file]);
   if (changed.length > 0) fail(`formal verification inputs changed while the oracle ran: ${changed.join(", ")}; coverage was not updated.`);
-  writeCoverage(after);
-  console.log(`formal verification coverage updated: ${coveredFiles.length} files pinned.`);
+  writeCoverage(pinned);
+  console.log(`formal verification coverage updated: ${pinnedFiles.length} files pinned.`);
 } else {
   const entries = readCoverage();
   const stale = entries.filter(([file, expected]) => digest(file) !== expected).map(([file]) => file);
@@ -104,5 +182,5 @@ if (args[0] === "--write") {
     console.error(`Fix: review \`.agents/skills/formal-verify-git-chunks/SKILL.md\` and \`internal/cli/formal_test.go\` against the change, then run \`${updateCommand}\`; it refreshes the fingerprint only after the oracle passes.`);
     process.exit(1);
   }
-  console.log(`formal verification coverage pins ${coveredFiles.length} files`);
+  console.log(`formal verification coverage pins ${pinnedFiles.length} files`);
 }
