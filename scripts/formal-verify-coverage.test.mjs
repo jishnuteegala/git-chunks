@@ -106,7 +106,7 @@ test("CRLF and LF spellings of the same source share one fingerprint", () => wit
   assert.equal(result.status, 0, result.stderr);
 }));
 
-test("write mode refreshes coverage only after the oracle passes", () => withFixture((root) => {
+test("write mode refreshes coverage when the oracle passes", () => withFixture((root) => {
   const result = run(root, ["--write"]);
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.match(result.stdout, /coverage updated: 6 files pinned/);
