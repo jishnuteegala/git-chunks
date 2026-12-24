@@ -17,15 +17,16 @@ const pinnedFiles = [
   "internal/cli/git.go",
   "internal/cli/formal_test.go",
 ];
-const oracleTests = [
-  "TestFormalChunkFilesContract",
-  "TestFormalValidateOptionsContract",
-  "TestFormalSizeSetContract",
-  "TestFormalSpacingContract",
-  "TestFormalRedactRemoteContract",
-  "TestFormalGitEnvContract",
-  "TestFormalTransientPushErrorPartition",
-];
+const oracleEvidence = {
+  TestFormalChunkFilesContract: "chunkFiles verified across 155454 cases",
+  TestFormalValidateOptionsContract: "validateOptions verified across 36864 cases",
+  TestFormalSizeSetContract: "Size.Set verified across 3591 cases",
+  TestFormalSpacingContract: "parseSpacing/randomSpacing verified across 79 cases",
+  TestFormalRedactRemoteContract: "redactRemote verified across 506 cases",
+  TestFormalGitEnvContract: "gitEnv verified across 32 cases",
+  TestFormalTransientPushErrorPartition: "isTransientPushError verified across 32 cases",
+};
+const oracleTests = Object.keys(oracleEvidence);
 const args = process.argv.slice(2);
 
 if (args.length > 1 || (args.length === 1 && args[0] !== "--write")) {
@@ -137,10 +138,12 @@ function runOracle(cwd) {
 
   const seen = new Set();
   const passed = new Set();
+  const output = new Map(oracleTests.map((test) => [test, ""]));
   for (const event of events) {
     if (typeof event.Test !== "string" || !event.Test.startsWith("TestFormal") || event.Test.includes("/")) continue;
     seen.add(event.Test);
     if (event.Action === "pass") passed.add(event.Test);
+    if (event.Action === "output" && output.has(event.Test) && typeof event.Output === "string") output.set(event.Test, output.get(event.Test) + event.Output);
   }
   const missing = oracleTests.filter((test) => !passed.has(test));
   const unexpected = [...seen].filter((test) => !oracleTests.includes(test));
@@ -150,6 +153,8 @@ function runOracle(cwd) {
     if (unexpected.length > 0) problems.push(`unexpected tests ${unexpected.join(", ")}`);
     fail(`formal verification oracle evidence does not match the pinned contract: ${problems.join("; ")}; coverage was not updated.`);
   }
+  const missingEvidence = oracleTests.filter((test) => !output.get(test).includes(oracleEvidence[test]));
+  if (missingEvidence.length > 0) fail(`formal verification oracle is missing case evidence for ${missingEvidence.join(", ")}; coverage was not updated.`);
 }
 
 function writeCoverage(files) {

@@ -16,24 +16,31 @@ const pinnedFiles = [
   "internal/cli/git.go",
   "internal/cli/formal_test.go",
 ];
-const oracleTests = [
-  "TestFormalChunkFilesContract",
-  "TestFormalValidateOptionsContract",
-  "TestFormalSizeSetContract",
-  "TestFormalSpacingContract",
-  "TestFormalRedactRemoteContract",
-  "TestFormalGitEnvContract",
-  "TestFormalTransientPushErrorPartition",
-];
+const oracleEvidence = {
+  TestFormalChunkFilesContract: "chunkFiles verified across 155454 cases",
+  TestFormalValidateOptionsContract: "validateOptions verified across 36864 cases",
+  TestFormalSizeSetContract: "Size.Set verified across 3591 cases",
+  TestFormalSpacingContract: "parseSpacing/randomSpacing verified across 79 cases",
+  TestFormalRedactRemoteContract: "redactRemote verified across 506 cases",
+  TestFormalGitEnvContract: "gitEnv verified across 32 cases",
+  TestFormalTransientPushErrorPartition: "isTransientPushError verified across 32 cases",
+};
+const oracleTests = Object.keys(oracleEvidence);
 const coverageRelative = ".agents/skills/formal-verify-git-chunks/coverage.json";
 
 function digest(text) {
   return createHash("sha256").update(text.replace(/\r\n/g, "\n")).digest("hex");
 }
 
-function formalTestSource(names) {
-  const testCases = names.map((name) => `func ${name}(t *testing.T) {}`).join("\n");
-  return `package cli\n\nimport "testing"\n\n${testCases}\n`;
+function formalTestSource(names, { firstBody = "", evidence = true, needsOs = false } = {}) {
+  const testCases = names.map((name, index) => {
+    const lines = [];
+    if (index === 0 && firstBody) lines.push(firstBody);
+    if (evidence) lines.push(`\tt.Log(${JSON.stringify(oracleEvidence[name] ?? "unexpected fixture evidence")})`);
+    return `func ${name}(t *testing.T) {\n${lines.join("\n")}\n}`;
+  }).join("\n");
+  const importClause = needsOs ? "(\n\t\"os\"\n\t\"testing\"\n)" : "\"testing\"";
+  return `package cli\n\nimport ${importClause}\n\n${testCases}\n`;
 }
 
 function fixture() {
@@ -96,6 +103,17 @@ test("a missing pinned source file fails with a named file instead of crashing",
   assert.doesNotMatch(result.stderr + result.stdout, /ENOENT/);
 }));
 
+test("coverage missing a required pin fails", () => withFixture((root) => {
+  writeCoverage(root);
+  const path = join(root, coverageRelative);
+  const coverage = JSON.parse(readFileSync(path, "utf8"));
+  delete coverage.files["internal/cli/formal_test.go"];
+  writeFileSync(path, `${JSON.stringify(coverage, null, 2)}\n`);
+  const result = run(root);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /missing required pins: internal\/cli\/formal_test\.go/);
+}));
+
 test("coverage cannot add an unpinned file silently", () => withFixture((root) => {
   writeCoverage(root);
   const path = join(root, coverageRelative);
@@ -127,14 +145,16 @@ test("a null coverage document fails shape validation", () => withFixture((root)
 
 test("CRLF and LF spellings of the same source share one fingerprint", () => withFixture((root) => {
   writeCoverage(root);
-  writeFileSync(join(root, "internal/cli/chunk.go"), "package cli\r\n");
+  const path = join(root, "internal/cli/chunk.go");
+  writeFileSync(path, readFileSync(path, "utf8").replace(/\n/g, "\r\n"));
   const result = run(root);
   assert.equal(result.status, 0, result.stderr);
 }));
 
 test("a bare carriage return changes the fingerprint", () => withFixture((root) => {
   writeCoverage(root);
-  writeFileSync(join(root, "internal/cli/chunk.go"), "package cli\r");
+  const path = join(root, "internal/cli/chunk.go");
+  writeFileSync(path, readFileSync(path, "utf8").replace("\n", "\r"));
   const result = run(root);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /internal\/cli\/chunk\.go changed since the oracle was verified/);
@@ -167,6 +187,16 @@ test("write mode rejects a vacuous formal oracle", () => withFixture((root) => {
   assert.equal(readFileSync(join(root, coverageRelative), "utf8"), before);
 }));
 
+test("write mode rejects named but empty formal tests", () => withFixture((root) => {
+  writeCoverage(root);
+  const before = readFileSync(join(root, coverageRelative), "utf8");
+  writeFileSync(join(root, "internal/cli/formal_test.go"), formalTestSource(oracleTests, { evidence: false }));
+  const result = run(root, ["--write"]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /missing case evidence for TestFormalChunkFilesContract/);
+  assert.equal(readFileSync(join(root, coverageRelative), "utf8"), before);
+}));
+
 test("write mode rejects an unlisted formal test surface", () => withFixture((root) => {
   writeCoverage(root);
   const before = readFileSync(join(root, coverageRelative), "utf8");
@@ -179,23 +209,10 @@ test("write mode rejects an unlisted formal test surface", () => withFixture((ro
 
 test("write mode refuses to pin source that changes while the oracle runs", () => withFixture((root) => {
   const coveredPath = JSON.stringify(join(root, "internal/cli/chunk.go"));
-  const testCases = oracleTests.map((name) => {
-    if (name !== "TestFormalChunkFilesContract") return `func ${name}(t *testing.T) {}`;
-    return `func ${name}(t *testing.T) {
-	if err := os.WriteFile(${coveredPath}, []byte("package cli\\n\\n// changed during oracle\\n"), 0o644); err != nil {
+  const mutationBody = `	if err := os.WriteFile(${coveredPath}, []byte("package cli\\n\\n// changed during oracle\\n"), 0o644); err != nil {
 		t.Fatal(err)
-	}
-}`;
-  }).join("\n");
-  writeFileSync(join(root, "internal/cli/formal_test.go"), `package cli
-
-import (
-	"os"
-	"testing"
-)
-
-${testCases}
-`);
+	}`;
+  writeFileSync(join(root, "internal/cli/formal_test.go"), formalTestSource(oracleTests, { firstBody: mutationBody, needsOs: true }));
   const result = run(root, ["--write"]);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /inputs changed while the oracle ran: internal\/cli\/chunk\.go/);

@@ -54,7 +54,7 @@ The test file lives in `internal/cli/` so it can call the unexported functions d
 **Coverage fingerprint:** `coverage.json` pins the CRLF-normalized bytes of `internal/cli/chunk.go`, `internal/cli/run.go`, `internal/cli/size.go`, `internal/cli/cli.go`, `internal/cli/push.go`, `internal/cli/git.go`, and `internal/cli/formal_test.go`.
 `node scripts/formal-verify-coverage.mjs` fails in CI when any pinned file changes without the fingerprint being refreshed.
 The fingerprint is not a substitute for the oracle: after an intended change, update the corpus or spec when semantics changed, then refresh the fingerprint with `node scripts/formal-verify-coverage.mjs --write`.
-The updater runs the oracle against an isolated input snapshot, requires pass evidence for every `TestFormal*` contract in the pinned oracle surface, and writes only when the working tree still matches the verified inputs.
+The updater runs the oracle against an isolated input snapshot, requires pass events and exact case-count evidence for every `TestFormal*` contract in the pinned oracle surface, and writes only when the working tree still matches the verified inputs.
 
 Not covered, on purpose:
 
@@ -84,6 +84,7 @@ When an intended change modifies any covered function:
 
 1. Inspect the current diff for `internal/cli/chunk.go`, `internal/cli/run.go`, `internal/cli/size.go`, `internal/cli/cli.go`, `internal/cli/push.go`, `internal/cli/git.go`, and `internal/cli/formal_test.go`.
 2. Update the matching oracle or domain in `internal/cli/formal_test.go` to match the new contract.
+   If a contract is added, renamed, or its enumerated case count changes, update `oracleEvidence` in `scripts/formal-verify-coverage.mjs` in the same change.
 3. Prove sensitivity by introducing a one-line break in the changed code (for example flipping `>` to `>=` in `chunk.go`, dropping the `:` check in `run.go`, or dropping `bytes < 1` in `size.go`), running `go test -count=1 -v -run '^TestFormal' ./internal/cli`, and confirming it fails with a clear counterexample before reverting the break.
 4. Run `gofmt -l internal/cli/formal_test.go`, `go vet ./...`, and `go test -count=1 -v -run '^TestFormal' ./internal/cli`, then refresh the fingerprint with `node scripts/formal-verify-coverage.mjs --write`.
 
