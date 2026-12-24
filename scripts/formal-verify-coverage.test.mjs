@@ -160,10 +160,14 @@ test("a bare carriage return changes the fingerprint", () => withFixture((root) 
   assert.match(result.stderr, /internal\/cli\/chunk\.go changed since the oracle was verified/);
 }));
 
-test("write mode refreshes coverage when the oracle passes", () => withFixture((root) => {
+test("write mode replaces existing coverage when the oracle passes", () => withFixture((root) => {
+  writeCoverage(root);
+  const before = readFileSync(join(root, coverageRelative), "utf8");
+  writeFileSync(join(root, "internal/cli/chunk.go"), "package cli\n\n// drift\n");
   const result = run(root, ["--write"]);
   assert.equal(result.status, 0, result.stderr + result.stdout);
   assert.match(result.stdout, /coverage updated: 7 files pinned/);
+  assert.notEqual(readFileSync(join(root, coverageRelative), "utf8"), before);
   assert.equal(run(root).status, 0);
 }));
 
