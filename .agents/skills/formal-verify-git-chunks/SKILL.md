@@ -51,11 +51,13 @@ The test file lives in `internal/cli/` so it can call the unexported functions d
 | `internal/cli/push.go` | `randomSpacing`, `isTransientPushError` | inclusive bound + full endpoint reachability; transient vs permanent partition |
 | `internal/cli/git.go` | `redactRemote`, `gitEnv` | credential-free output oracle (506 cases); all 32 env-var subset masks |
 
-**Coverage fingerprint:** `coverage.json` pins the CRLF-normalized bytes of `internal/cli/chunk.go`, `internal/cli/run.go`, `internal/cli/size.go`, `internal/cli/cli.go`, `internal/cli/push.go`, `internal/cli/git.go`, and `internal/cli/formal_test.go`.
+**Coverage fingerprint:** `coverage.json` pins the CRLF-normalized bytes of `go.mod`, `internal/cli/chunk.go`, `internal/cli/run.go`, `internal/cli/size.go`, `internal/cli/cli.go`, `internal/cli/push.go`, `internal/cli/git.go`, `internal/cli/log.go`, `internal/cli/signals_unix.go`, `internal/cli/signals_other.go`, and `internal/cli/formal_test.go`.
+These are exactly the files copied into the oracle snapshot: the covered implementation and oracle plus the module file and package dependencies needed to compile them.
+Unpinned package files cannot affect the oracle because they are not copied.
 `node scripts/formal-verify-coverage.mjs` fails in CI when any pinned file changes without the fingerprint being refreshed.
 The fingerprint is not a substitute for the oracle: after an intended change, update the corpus or spec when semantics changed, then refresh the fingerprint with `node scripts/formal-verify-coverage.mjs --write`.
 The updater rejects symlinked oracle inputs, runs the oracle against an isolated input snapshot, requires pass events and exactly one correct case-count emission for every `TestFormal*` contract in the pinned oracle surface, and reruns the oracle once against a disposable snapshot carrying one contract-breaking mutation per contract.
-Every formal test must pass unmutated and fail mutated before the updater writes, and the working tree's `go.mod` plus complete `internal/cli` tree must still match the verified inputs.
+Every formal test must pass unmutated and fail mutated before the updater writes, and the working tree's pinned oracle-input files must still match the verified inputs.
 The mutation probe is a sensitivity floor, not proof that the oracle means the right thing; human review still owns semantic oracle changes.
 
 Not covered, on purpose:

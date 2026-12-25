@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,12 +9,16 @@ const root = join(import.meta.dirname, "..");
 const coveragePath = join(root, ".agents", "skills", "formal-verify-git-chunks", "coverage.json");
 const updateCommand = "node scripts/formal-verify-coverage.mjs --write";
 const pinnedFiles = [
+  "go.mod",
   "internal/cli/chunk.go",
   "internal/cli/run.go",
   "internal/cli/size.go",
   "internal/cli/cli.go",
   "internal/cli/push.go",
   "internal/cli/git.go",
+  "internal/cli/log.go",
+  "internal/cli/signals_unix.go",
+  "internal/cli/signals_other.go",
   "internal/cli/formal_test.go",
 ];
 const oracleEvidence = {
@@ -76,49 +80,26 @@ function fingerprints(base = root) {
 }
 
 function oracleInputManifest(base) {
-  const entries = new Map();
-  const visit = (relative) => {
+  return new Map(pinnedFiles.map((relative) => {
     let stat;
     try {
       stat = lstatSync(join(base, relative));
     } catch {
-      entries.set(relative, "missing");
-      return;
+      return [relative, "missing"];
     }
-    if (stat.isSymbolicLink()) {
-      entries.set(relative, "symlink");
-      return;
-    }
-    if (stat.isFile()) {
-      try {
-        entries.set(relative, `file:${createHash("sha256").update(readFileSync(join(base, relative))).digest("hex")}`);
-      } catch {
-        entries.set(relative, "unreadable-file");
-      }
-      return;
-    }
-    if (!stat.isDirectory()) {
-      entries.set(relative, "other");
-      return;
-    }
-    entries.set(relative, "directory");
-    let children;
+    if (stat.isSymbolicLink()) return [relative, "symlink"];
+    if (!stat.isFile()) return [relative, "other"];
     try {
-      children = readdirSync(join(base, relative)).sort();
+      return [relative, `file:${createHash("sha256").update(readFileSync(join(base, relative))).digest("hex")}`];
     } catch {
-      entries.set(relative, "unreadable-directory");
-      return;
+      return [relative, "unreadable-file"];
     }
-    for (const child of children) visit(`${relative}/${child}`);
-  };
-  visit("go.mod");
-  visit("internal/cli");
-  return entries;
+  }));
 }
 
 function changedOracleInputs(before, base) {
   const after = oracleInputManifest(base);
-  return [...new Set([...before.keys(), ...after.keys()])].filter((file) => before.get(file) !== after.get(file)).sort();
+  return pinnedFiles.filter((file) => before.get(file) !== after.get(file));
 }
 
 function readCoverage() {
@@ -163,31 +144,15 @@ function rejectSymlink(base, relative) {
   if (stat.isSymbolicLink()) fail(`formal verification oracle input must not be a symlink: ${relative}`);
 }
 
-function rejectSymlinksBelow(base, relative) {
-  let entries;
-  try {
-    entries = readdirSync(join(base, relative), { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    const child = `${relative}/${entry.name}`;
-    if (entry.isSymbolicLink()) fail(`formal verification oracle input must not be a symlink: ${child}`);
-    if (entry.isDirectory()) rejectSymlinksBelow(base, child);
-  }
-}
-
 function rejectSymlinkedOracleInputs(base) {
-  rejectSymlink(base, "go.mod");
   rejectSymlink(base, "internal");
   rejectSymlink(base, "internal/cli");
-  rejectSymlinksBelow(base, "internal/cli");
+  for (const file of pinnedFiles) rejectSymlink(base, file);
 }
 
 function copyOracleInputs(source, destination) {
-  mkdirSync(join(destination, "internal"), { recursive: true });
-  copyFileSync(join(source, "go.mod"), join(destination, "go.mod"));
-  cpSync(join(source, "internal", "cli"), join(destination, "internal", "cli"), { recursive: true });
+  mkdirSync(join(destination, "internal", "cli"), { recursive: true });
+  for (const file of pinnedFiles) copyFileSync(join(source, file), join(destination, file));
 }
 
 function temporaryOracleDirectory(prefix) {

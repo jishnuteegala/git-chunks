@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -9,12 +9,16 @@ import test from "node:test";
 const sourceScript = join(import.meta.dirname, "formal-verify-coverage.mjs");
 const repoRoot = join(import.meta.dirname, "..");
 const pinnedFiles = [
+  "go.mod",
   "internal/cli/chunk.go",
   "internal/cli/run.go",
   "internal/cli/size.go",
   "internal/cli/cli.go",
   "internal/cli/push.go",
   "internal/cli/git.go",
+  "internal/cli/log.go",
+  "internal/cli/signals_unix.go",
+  "internal/cli/signals_other.go",
   "internal/cli/formal_test.go",
 ];
 const oracleTests = [
@@ -39,10 +43,9 @@ function emptyFormalTestSource(names) {
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "formal-coverage-"));
-  for (const dir of ["scripts", "internal", ".agents/skills/formal-verify-git-chunks"]) mkdirSync(join(root, dir), { recursive: true });
+  for (const dir of ["scripts", "internal/cli", ".agents/skills/formal-verify-git-chunks"]) mkdirSync(join(root, dir), { recursive: true });
   copyFileSync(sourceScript, join(root, "scripts", "formal-verify-coverage.mjs"));
-  copyFileSync(join(repoRoot, "go.mod"), join(root, "go.mod"));
-  cpSync(join(repoRoot, "internal", "cli"), join(root, "internal", "cli"), { recursive: true });
+  for (const file of pinnedFiles) copyFileSync(join(repoRoot, file), join(root, file));
   return root;
 }
 
@@ -68,7 +71,7 @@ test("matching coverage passes", () => withFixture((root) => {
   writeCoverage(root);
   const result = run(root);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /formal verification coverage pins 7 files/);
+  assert.match(result.stdout, /formal verification coverage pins 11 files/);
 }));
 
 test("a pinned file change without a fingerprint refresh fails with the update command", () => withFixture((root) => {
@@ -111,11 +114,11 @@ test("coverage cannot add an unpinned file silently", () => withFixture((root) =
   writeCoverage(root);
   const path = join(root, coverageRelative);
   const coverage = JSON.parse(readFileSync(path, "utf8"));
-  coverage.files["internal/cli/log.go"] = digest("unpinned file");
+  coverage.files["internal/cli/chunk_test.go"] = digest("unpinned file");
   writeFileSync(path, `${JSON.stringify(coverage, null, 2)}\n`);
   const result = run(root);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /unexpected pins: internal\/cli\/log\.go/);
+  assert.match(result.stderr, /unexpected pins: internal\/cli\/chunk_test\.go/);
 }));
 
 test("hand-maintained top-level metadata cannot persist beside the fingerprint", () => withFixture((root) => {
@@ -158,9 +161,10 @@ test("write mode replaces existing coverage when the oracle passes", () => withF
   const before = readFileSync(join(root, coverageRelative), "utf8");
   const formalPath = join(root, "internal/cli/formal_test.go");
   writeFileSync(formalPath, `${readFileSync(formalPath, "utf8")}\n`);
+  writeFileSync(join(root, "internal/cli/unpinned_test.go"), "package cli\n\nthis is not valid Go\n");
   const result = run(root, ["--write"]);
   assert.equal(result.status, 0, result.stderr + result.stdout);
-  assert.match(result.stdout, /coverage updated: 7 files pinned/);
+  assert.match(result.stdout, /coverage updated: 11 files pinned/);
   assert.notEqual(readFileSync(join(root, coverageRelative), "utf8"), before);
   assert.equal(run(root).status, 0);
 }));

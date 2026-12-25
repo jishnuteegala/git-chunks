@@ -1,11 +1,15 @@
 {
   "files": {
+    "go.mod": "d397a32fa85ad0e6ac09c502c616d161f7c237cdaf7799bd5b66225c8e9e1545",
     "internal/cli/chunk.go": "2497bc4b4a890e20f126b885645d4644c9e64c03cf5ec50789651ac4029435dc",
     "internal/cli/run.go": "e352d951dd0ce2b2340d0f42cd9035ee503009d60f8dd7acc0c983da9056d32e",
     "internal/cli/size.go": "197915cb9895f4a8396d9b52073906d627af2e2d5101748ce3a0192386839177",
     "internal/cli/cli.go": "ff004450aba18110bdeda836cfa965b58dc4b159cc84365e07247265d27214c0",
     "internal/cli/push.go": "fbb096ae7ada44d127b45cc4c31bc9e775791b635305a6e3d3301090e2d2b230",
     "internal/cli/git.go": "c6508ca750f1278c6718806c15a28d56318be17b55223db83dd8ae1e5cd1fb03",
+    "internal/cli/log.go": "5b9954c2ec4a07e74fe023223bc3798bd15f87662c179ea96eb2062d1447142f",
+    "internal/cli/signals_unix.go": "3d397cbf399b48c7dd406a9474bc99a73890b3559ce8074a0e5f5552eeaad11d",
+    "internal/cli/signals_other.go": "27d60fac6a743d01dfe2277bf0191d729beb0069e5fcf1741ef2f65697eea07d",
     "internal/cli/formal_test.go": "7cd429b91e8c28501da48e5be8493f4d4cc99f51a4a83682d8b8c0f44278e713"
   }
 }
