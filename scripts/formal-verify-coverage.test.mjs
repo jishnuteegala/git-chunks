@@ -158,7 +158,10 @@ test("CRLF and LF spellings of the same source share one fingerprint", () => wit
 test("a bare carriage return changes the fingerprint", () => withFixture((root) => {
   writeCoverage(root);
   const path = join(root, "internal/cli/chunk.go");
-  writeFileSync(path, readFileSync(path, "utf8").replace("\n", "\r"));
+  const source = readFileSync(path, "utf8");
+  const newline = source.indexOf("\n");
+  assert.notEqual(newline, -1);
+  writeFileSync(path, `${source.slice(0, newline)}\r${source.slice(newline + 1)}`);
   const result = run(root);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /internal\/cli\/chunk\.go changed since the oracle was verified/);
