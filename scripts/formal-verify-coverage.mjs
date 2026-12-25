@@ -32,13 +32,13 @@ const oracleEvidence = {
 };
 const oracleTests = Object.keys(oracleEvidence);
 const mutationProbes = [
-  { file: "internal/cli/chunk.go", from: "currentSize+f.Size > maxSize", to: "currentSize+f.Size >= maxSize" },
-  { file: "internal/cli/run.go", from: "strings.HasPrefix(opts.Branch, \"-\") || strings.ContainsAny(opts.Branch, \":\")", to: "strings.HasPrefix(opts.Branch, \"-\")" },
-  { file: "internal/cli/size.go", from: "bytes < 1", to: "bytes < 0" },
-  { file: "internal/cli/push.go", from: "int64(max-min)+1", to: "int64(max-min)" },
-  { file: "internal/cli/git.go", from: "return credentialURL.ReplaceAllString(remote, `${1}[redacted]@`)", to: "return remote" },
-  { file: "internal/cli/git.go", from: " || key == \"GIT_GLOB_PATHSPECS\"", to: "" },
-  { file: "internal/cli/push.go", from: "\"timed out\", ", to: "" },
+  { test: "TestFormalChunkFilesContract", file: "internal/cli/chunk.go", from: "currentSize+f.Size > maxSize", to: "currentSize+f.Size >= maxSize" },
+  { test: "TestFormalValidateOptionsContract", file: "internal/cli/run.go", from: "strings.HasPrefix(opts.Branch, \"-\") || strings.ContainsAny(opts.Branch, \":\")", to: "strings.HasPrefix(opts.Branch, \"-\")" },
+  { test: "TestFormalSizeSetContract", file: "internal/cli/size.go", from: "bytes < 1", to: "bytes < 0" },
+  { test: "TestFormalSpacingContract", file: "internal/cli/push.go", from: "int64(max-min)+1", to: "int64(max-min)" },
+  { test: "TestFormalRedactRemoteContract", file: "internal/cli/git.go", from: "return credentialURL.ReplaceAllString(remote, `${1}[redacted]@`)", to: "return remote" },
+  { test: "TestFormalGitEnvContract", file: "internal/cli/git.go", from: " || key == \"GIT_GLOB_PATHSPECS\"", to: "" },
+  { test: "TestFormalTransientPushErrorPartition", file: "internal/cli/push.go", from: "\"timed out\", ", to: "" },
 ];
 const args = process.argv.slice(2);
 
@@ -189,8 +189,8 @@ function snapshotOracleInputs() {
   }
 }
 
-function executeOracle(cwd) {
-  const oracle = spawnSync("go", ["test", "-json", "-count=1", "-run", "^TestFormal", "./internal/cli"], { cwd, encoding: "utf8" });
+function executeOracle(cwd, runPattern = "^TestFormal") {
+  const oracle = spawnSync("go", ["test", "-json", "-count=1", "-run", runPattern, "./internal/cli"], { cwd, encoding: "utf8" });
   if (oracle.error) fail(`formal verification oracle could not start: ${oracle.error.message}`);
 
   const events = [];
@@ -258,17 +258,15 @@ function runOracle(cwd) {
   if (missingEvidence.length > 0) fail(`formal verification oracle is missing exact case evidence for ${missingEvidence.join(", ")}; coverage was not updated.`);
 }
 
-function mutationSnapshot(snapshot) {
+function mutationSnapshot(snapshot, probe) {
   const mutated = temporaryOracleDirectory("formal-verify-mutation-");
   try {
     copyOracleInputs(snapshot, mutated);
-    for (const [index, probe] of mutationProbes.entries()) {
-      const path = join(mutated, probe.file);
-      const text = readFileSync(path, "utf8");
-      const occurrences = text.split(probe.from).length - 1;
-      if (occurrences !== 1) fail(`formal verification mutation probe ${index + 1} is stale: ${probe.file} does not contain exactly one expected implementation fragment; update mutationProbes with the oracle change.`);
-      writeFileSync(path, text.replace(probe.from, probe.to));
-    }
+    const path = join(mutated, probe.file);
+    const text = readFileSync(path, "utf8");
+    const occurrences = text.split(probe.from).length - 1;
+    if (occurrences !== 1) fail(`formal verification mutation probe for ${probe.test} is stale: ${probe.file} does not contain exactly one expected implementation fragment; update mutationProbes with the oracle change.`);
+    writeFileSync(path, text.replace(probe.from, probe.to));
     return mutated;
   } catch (error) {
     rmSync(mutated, { recursive: true, force: true });
@@ -277,19 +275,19 @@ function mutationSnapshot(snapshot) {
 }
 
 function runMutationProbe(snapshot) {
-  const result = executeOracle(mutationSnapshot(snapshot));
-  if (result.invalidLines.length > 0) fail("formal verification mutation probe produced malformed test evidence; coverage was not updated.");
-  if (result.oracle.status === 0) fail("formal verification mutation probe passed every contract; coverage was not updated.");
+  for (const probe of mutationProbes) {
+    const result = executeOracle(mutationSnapshot(snapshot, probe), `^${probe.test}$`);
+    if (result.invalidLines.length > 0) fail("formal verification mutation probe produced malformed test evidence; coverage was not updated.");
 
-  const failed = new Set();
-  for (const event of result.events) {
-    if (typeof event.Test !== "string" || !event.Test.startsWith("TestFormal") || event.Test.includes("/")) continue;
-    if (event.Action === "fail") failed.add(event.Test);
-  }
-  const missing = oracleTests.filter((test) => !failed.has(test));
-  if (missing.length > 0) {
-    replayOracleOutput(result);
-    fail(`formal verification mutation probe did not prove oracle sensitivity for ${missing.join(", ")}; coverage was not updated.`);
+    const failed = new Set();
+    for (const event of result.events) {
+      if (typeof event.Test !== "string" || !event.Test.startsWith("TestFormal") || event.Test.includes("/")) continue;
+      if (event.Action === "fail") failed.add(event.Test);
+    }
+    if (!failed.has(probe.test)) {
+      replayOracleOutput(result);
+      fail(`formal verification mutation probe did not prove oracle sensitivity for ${probe.test}; coverage was not updated.`);
+    }
   }
 }
 

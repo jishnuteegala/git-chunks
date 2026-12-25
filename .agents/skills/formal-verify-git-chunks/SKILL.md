@@ -57,8 +57,8 @@ Unpinned files are not copied into the oracle snapshot, so they cannot affect or
 Because a new non-test file can still change production package behavior, check and write modes both reject unpinned non-test files directly in `internal/cli`; review their effect and pin them or move them out of the package.
 `node scripts/formal-verify-coverage.mjs` fails in CI when any pinned file changes without the fingerprint being refreshed.
 The fingerprint is not a substitute for the oracle: after an intended change, update the corpus or spec when semantics changed, then refresh the fingerprint with `node scripts/formal-verify-coverage.mjs --write`.
-The updater rejects symlinked oracle inputs, runs the oracle against an isolated input snapshot, requires pass events and exactly one correct case-count emission for every `TestFormal*` contract in the pinned oracle surface, and reruns the oracle once against a disposable snapshot carrying one contract-breaking mutation per contract.
-Every formal test must pass unmutated and fail mutated before the updater writes, and the working tree's pinned oracle-input files must still match the verified inputs.
+The updater rejects symlinked oracle inputs, runs the oracle against an isolated input snapshot, requires pass events and exactly one correct case-count emission for every `TestFormal*` contract in the pinned oracle surface, and reruns each contract against a disposable snapshot carrying that contract's breaking mutation.
+Every formal test must pass unmutated and fail under its own mutation probe before the updater writes, and the working tree's pinned oracle-input files must still match the verified inputs.
 The mutation probe is a sensitivity floor, not proof that the oracle means the right thing; human review still owns semantic oracle changes.
 
 Not covered, on purpose:
