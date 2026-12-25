@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -18,15 +18,24 @@ const pinnedFiles = [
   "internal/cli/formal_test.go",
 ];
 const oracleEvidence = {
-  TestFormalChunkFilesContract: "chunkFiles verified across 155454 cases",
-  TestFormalValidateOptionsContract: "validateOptions verified across 36864 cases",
-  TestFormalSizeSetContract: "Size.Set verified across 3591 cases",
-  TestFormalSpacingContract: "parseSpacing/randomSpacing verified across 79 cases",
-  TestFormalRedactRemoteContract: "redactRemote verified across 506 cases",
-  TestFormalGitEnvContract: "gitEnv verified across 32 cases",
-  TestFormalTransientPushErrorPartition: "isTransientPushError verified across 32 cases",
+  TestFormalChunkFilesContract: { label: "chunkFiles", cases: 155454 },
+  TestFormalValidateOptionsContract: { label: "validateOptions", cases: 36864 },
+  TestFormalSizeSetContract: { label: "Size.Set", cases: 3591 },
+  TestFormalSpacingContract: { label: "parseSpacing/randomSpacing", cases: 79 },
+  TestFormalRedactRemoteContract: { label: "redactRemote", cases: 506 },
+  TestFormalGitEnvContract: { label: "gitEnv", cases: 32 },
+  TestFormalTransientPushErrorPartition: { label: "isTransientPushError", cases: 32 },
 };
 const oracleTests = Object.keys(oracleEvidence);
+const mutationProbes = [
+  { file: "internal/cli/chunk.go", from: "currentSize+f.Size > maxSize", to: "currentSize+f.Size >= maxSize" },
+  { file: "internal/cli/run.go", from: "strings.HasPrefix(opts.Branch, \"-\") || strings.ContainsAny(opts.Branch, \":\")", to: "strings.HasPrefix(opts.Branch, \"-\")" },
+  { file: "internal/cli/size.go", from: "bytes < 1", to: "bytes < 0" },
+  { file: "internal/cli/push.go", from: "int64(max-min)+1", to: "int64(max-min)" },
+  { file: "internal/cli/git.go", from: "return credentialURL.ReplaceAllString(remote, `${1}[redacted]@`)", to: "return remote" },
+  { file: "internal/cli/git.go", from: " || key == \"GIT_GLOB_PATHSPECS\"", to: "" },
+  { file: "internal/cli/push.go", from: "\"timed out\", ", to: "" },
+];
 const args = process.argv.slice(2);
 
 if (args.length > 1 || (args.length === 1 && args[0] !== "--write")) {
@@ -98,12 +107,53 @@ function readCoverage() {
   return entries;
 }
 
-function snapshotOracleInputs() {
-  const snapshot = mkdtempSync(join(tmpdir(), "formal-verify-oracle-"));
+function rejectSymlink(base, relative) {
+  let stat;
   try {
-    mkdirSync(join(snapshot, "internal"), { recursive: true });
-    copyFileSync(join(root, "go.mod"), join(snapshot, "go.mod"));
-    cpSync(join(root, "internal", "cli"), join(snapshot, "internal", "cli"), { recursive: true });
+    stat = lstatSync(join(base, relative));
+  } catch {
+    return;
+  }
+  if (stat.isSymbolicLink()) fail(`formal verification oracle input must not be a symlink: ${relative}`);
+}
+
+function rejectSymlinksBelow(base, relative) {
+  let entries;
+  try {
+    entries = readdirSync(join(base, relative), { withFileTypes: true });
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    const child = `${relative}/${entry.name}`;
+    if (entry.isSymbolicLink()) fail(`formal verification oracle input must not be a symlink: ${child}`);
+    if (entry.isDirectory()) rejectSymlinksBelow(base, child);
+  }
+}
+
+function rejectSymlinkedOracleInputs(base) {
+  rejectSymlink(base, "go.mod");
+  rejectSymlink(base, "internal");
+  rejectSymlink(base, "internal/cli");
+  rejectSymlinksBelow(base, "internal/cli");
+}
+
+function copyOracleInputs(source, destination) {
+  mkdirSync(join(destination, "internal"), { recursive: true });
+  copyFileSync(join(source, "go.mod"), join(destination, "go.mod"));
+  cpSync(join(source, "internal", "cli"), join(destination, "internal", "cli"), { recursive: true });
+}
+
+function temporaryOracleDirectory(prefix) {
+  const directory = mkdtempSync(join(tmpdir(), prefix));
+  process.once("exit", () => rmSync(directory, { recursive: true, force: true }));
+  return directory;
+}
+
+function snapshotOracleInputs() {
+  const snapshot = temporaryOracleDirectory("formal-verify-oracle-");
+  try {
+    copyOracleInputs(root, snapshot);
     return snapshot;
   } catch (error) {
     rmSync(snapshot, { recursive: true, force: true });
@@ -111,7 +161,7 @@ function snapshotOracleInputs() {
   }
 }
 
-function runOracle(cwd) {
+function executeOracle(cwd) {
   const oracle = spawnSync("go", ["test", "-json", "-count=1", "-run", "^TestFormal", "./internal/cli"], { cwd, encoding: "utf8" });
   if (oracle.error) fail(`formal verification oracle could not start: ${oracle.error.message}`);
 
@@ -120,26 +170,49 @@ function runOracle(cwd) {
   for (const line of oracle.stdout.split("\n")) {
     if (!line) continue;
     try {
-      events.push(JSON.parse(line));
+      const event = JSON.parse(line);
+      if (event === null || typeof event !== "object" || Array.isArray(event)) {
+        invalidLines.push(line);
+      } else {
+        events.push(event);
+      }
     } catch {
       invalidLines.push(line);
     }
   }
+  return { oracle, events, invalidLines };
+}
 
-  if (oracle.status !== 0) {
-    for (const event of events) {
-      if (typeof event.Output === "string") process.stderr.write(event.Output);
-    }
-    process.stderr.write(oracle.stderr);
-    for (const line of invalidLines) process.stderr.write(`${line}\n`);
+function replayOracleOutput({ oracle, events, invalidLines }) {
+  for (const event of events) {
+    if (typeof event.Output === "string") process.stderr.write(event.Output);
+  }
+  process.stderr.write(oracle.stderr);
+  for (const line of invalidLines) process.stderr.write(`${line}\n`);
+}
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function hasExactCaseEvidence(output, evidence) {
+  const pattern = new RegExp(`${escapeRegExp(evidence.label)} verified across (\\d+) cases`, "g");
+  const matches = [...output.matchAll(pattern)];
+  return matches.length === 1 && Number(matches[0][1]) === evidence.cases;
+}
+
+function runOracle(cwd) {
+  const result = executeOracle(cwd);
+  if (result.oracle.status !== 0) {
+    replayOracleOutput(result);
     fail("formal verification oracle failed; coverage was not updated.");
   }
-  if (invalidLines.length > 0) fail("formal verification oracle produced malformed test evidence; coverage was not updated.");
+  if (result.invalidLines.length > 0) fail("formal verification oracle produced malformed test evidence; coverage was not updated.");
 
   const seen = new Set();
   const passed = new Set();
   const output = new Map(oracleTests.map((test) => [test, ""]));
-  for (const event of events) {
+  for (const event of result.events) {
     if (typeof event.Test !== "string" || !event.Test.startsWith("TestFormal") || event.Test.includes("/")) continue;
     seen.add(event.Test);
     if (event.Action === "pass") passed.add(event.Test);
@@ -153,8 +226,43 @@ function runOracle(cwd) {
     if (unexpected.length > 0) problems.push(`unexpected tests ${unexpected.join(", ")}`);
     fail(`formal verification oracle evidence does not match the pinned contract: ${problems.join("; ")}; coverage was not updated.`);
   }
-  const missingEvidence = oracleTests.filter((test) => !output.get(test).includes(oracleEvidence[test]));
-  if (missingEvidence.length > 0) fail(`formal verification oracle is missing case evidence for ${missingEvidence.join(", ")}; coverage was not updated.`);
+  const missingEvidence = oracleTests.filter((test) => !hasExactCaseEvidence(output.get(test), oracleEvidence[test]));
+  if (missingEvidence.length > 0) fail(`formal verification oracle is missing exact case evidence for ${missingEvidence.join(", ")}; coverage was not updated.`);
+}
+
+function mutationSnapshot(snapshot) {
+  const mutated = temporaryOracleDirectory("formal-verify-mutation-");
+  try {
+    copyOracleInputs(snapshot, mutated);
+    for (const [index, probe] of mutationProbes.entries()) {
+      const path = join(mutated, probe.file);
+      const text = readFileSync(path, "utf8");
+      const occurrences = text.split(probe.from).length - 1;
+      if (occurrences !== 1) fail(`formal verification mutation probe ${index + 1} is stale: ${probe.file} does not contain exactly one expected implementation fragment; update mutationProbes with the oracle change.`);
+      writeFileSync(path, text.replace(probe.from, probe.to));
+    }
+    return mutated;
+  } catch (error) {
+    rmSync(mutated, { recursive: true, force: true });
+    fail(`formal verification mutation inputs could not be snapshotted: ${error.message}`);
+  }
+}
+
+function runMutationProbe(snapshot) {
+  const result = executeOracle(mutationSnapshot(snapshot));
+  if (result.invalidLines.length > 0) fail("formal verification mutation probe produced malformed test evidence; coverage was not updated.");
+  if (result.oracle.status === 0) fail("formal verification mutation probe passed every contract; coverage was not updated.");
+
+  const failed = new Set();
+  for (const event of result.events) {
+    if (typeof event.Test !== "string" || !event.Test.startsWith("TestFormal") || event.Test.includes("/")) continue;
+    if (event.Action === "fail") failed.add(event.Test);
+  }
+  const missing = oracleTests.filter((test) => !failed.has(test));
+  if (missing.length > 0) {
+    replayOracleOutput(result);
+    fail(`formal verification mutation probe did not prove oracle sensitivity for ${missing.join(", ")}; coverage was not updated.`);
+  }
 }
 
 function writeCoverage(files) {
@@ -168,11 +276,13 @@ function writeCoverage(files) {
   }
 }
 
+rejectSymlinkedOracleInputs(root);
+
 if (args[0] === "--write") {
   const snapshot = snapshotOracleInputs();
-  process.once("exit", () => rmSync(snapshot, { recursive: true, force: true }));
   const pinned = fingerprints(snapshot);
   runOracle(snapshot);
+  runMutationProbe(snapshot);
   const after = fingerprints();
   const changed = pinnedFiles.filter((file) => pinned[file] !== after[file]);
   if (changed.length > 0) fail(`formal verification inputs changed while the oracle ran: ${changed.join(", ")}; coverage was not updated.`);
