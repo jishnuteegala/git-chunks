@@ -41,7 +41,7 @@ jobs:
           cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .node-version
       - name: Verify formatting and module files
         run: |
           test -z "$(gofmt -l cmd internal)"
@@ -97,7 +97,7 @@ jobs:
           cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .node-version
       - name: Test release scripts
         run: |
           node --test scripts/*.test.mjs
