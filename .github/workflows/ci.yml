@@ -17,6 +17,7 @@ env:
   ACTIONLINT_WINDOWS_AMD64_SHA256: 7f12f1801bca3d480d67aaf7774f4c2a6359a3ca8eebe382c95c10c9704aa731
   GOLANGCI_LINT_VERSION: v2.12.2
   GORELEASER_VERSION: v2.17.0
+  NODE_VERSION: 24.24.0
 
 jobs:
   conventional-commits:
@@ -39,6 +40,9 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
       - name: Verify formatting and module files
         run: |
           test -z "$(gofmt -l cmd internal)"
@@ -56,6 +60,8 @@ jobs:
           "$install_dir/git-chunks" --version
           INSTALL_DIR="$install_dir" sh scripts/uninstall.sh
           test ! -e "$install_dir/git-chunks"
+      - name: Test formal verification coverage script
+        run: node --test scripts/formal-verify-coverage.test.mjs
 
   test:
     strategy:
@@ -92,11 +98,13 @@ jobs:
           cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version: ${{ env.NODE_VERSION }}
       - name: Test release scripts
         run: |
           node --test scripts/*.test.mjs
           bash -n scripts/install.sh scripts/uninstall.sh
+      - name: Check formal verification coverage
+        run: node scripts/formal-verify-coverage.mjs
       - name: Validate workflows
         run: |
           cd "$RUNNER_TEMP"

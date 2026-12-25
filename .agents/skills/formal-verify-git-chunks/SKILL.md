@@ -51,8 +51,15 @@ The test file lives in `internal/cli/` so it can call the unexported functions d
 | `internal/cli/push.go` | `randomSpacing`, `isTransientPushError` | inclusive bound + full endpoint reachability; transient vs permanent partition |
 | `internal/cli/git.go` | `redactRemote`, `gitEnv` | credential-free output oracle (506 cases); all 32 env-var subset masks |
 
-**Sync commit:** `b92beb4` (committed 2026-12-19; verified in sync on 2026-12-21).
-Move this forward only after re-running the check and confirming the contracts still describe the covered code at the new commit.
+**Coverage fingerprint:** `coverage.json` pins the CRLF-normalized bytes of `go.mod`, `internal/cli/chunk.go`, `internal/cli/run.go`, `internal/cli/size.go`, `internal/cli/cli.go`, `internal/cli/push.go`, `internal/cli/git.go`, `internal/cli/log.go`, `internal/cli/signals_unix.go`, `internal/cli/signals_other.go`, and `internal/cli/formal_test.go`.
+These are exactly the files copied into the oracle snapshot: the covered implementation and oracle plus the module file and package dependencies needed to compile them.
+Unpinned files are not copied into the oracle snapshot, so they cannot affect oracle execution.
+Because a new non-test file can still change production package behavior, check and write modes both reject unpinned non-test files directly in `internal/cli`; review their effect and pin them or move them out of the package.
+`node scripts/formal-verify-coverage.mjs` fails in CI when any pinned file changes without the fingerprint being refreshed.
+The fingerprint is not a substitute for the oracle: after an intended change, update the corpus or spec when semantics changed, then refresh the fingerprint with `node scripts/formal-verify-coverage.mjs --write`.
+The updater rejects symlinked oracle inputs, runs the oracle against an isolated input snapshot, requires pass events and exactly one correct case-count emission for every `TestFormal*` contract in the pinned oracle surface, and reruns each contract against a disposable snapshot carrying that contract's breaking mutation.
+Every formal test must pass unmutated and fail under its own mutation probe before the updater writes, and the working tree's pinned oracle-input files must still match the verified inputs.
+The mutation probe is a sensitivity floor, not proof that the oracle means the right thing; human review still owns semantic oracle changes.
 
 Not covered, on purpose:
 
@@ -80,9 +87,12 @@ If the code intentionally changed a rule (for example adding a `T` size suffix o
 
 When an intended change modifies any covered function:
 
-1. Check `git log <sync-commit>..HEAD -- internal/cli/chunk.go internal/cli/run.go internal/cli/size.go internal/cli/cli.go internal/cli/push.go internal/cli/git.go`.
+1. Inspect the current diff for `internal/cli/chunk.go`, `internal/cli/run.go`, `internal/cli/size.go`, `internal/cli/cli.go`, `internal/cli/push.go`, `internal/cli/git.go`, and `internal/cli/formal_test.go`.
 2. Update the matching oracle or domain in `internal/cli/formal_test.go` to match the new contract.
+   If a contract is added, renamed, or its enumerated case count changes, update `oracleEvidence` in `scripts/formal-verify-coverage.mjs` in the same change.
+   If an edited implementation fragment is named by a mutation probe, update `mutationProbes` in the same change so each contract still has one failing probe.
+   If the oracle needs a new compile input, add it to `pinnedFiles` in `scripts/formal-verify-coverage.mjs` and `scripts/formal-verify-coverage.test.mjs` in the same change.
 3. Prove sensitivity by introducing a one-line break in the changed code (for example flipping `>` to `>=` in `chunk.go`, dropping the `:` check in `run.go`, or dropping `bytes < 1` in `size.go`), running `go test -count=1 -v -run '^TestFormal' ./internal/cli`, and confirming it fails with a clear counterexample before reverting the break.
-4. Run `gofmt -l internal/cli/formal_test.go`, `go vet ./...`, and `go test -count=1 -v -run '^TestFormal' ./internal/cli`, then update the sync commit above.
+4. Run `gofmt -l internal/cli/formal_test.go`, `go vet ./...`, and `go test -count=1 -v -run '^TestFormal' ./internal/cli`, then refresh the fingerprint with `node scripts/formal-verify-coverage.mjs --write`.
 
 Run `/maintain-formal-verification-skill` after changes that touched covered files without rechecking this skill.

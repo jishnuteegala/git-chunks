@@ -537,7 +537,9 @@ func TestFormalGitEnvContract(t *testing.T) {
 		}
 	})
 
+	cases := 0
 	for mask := 0; mask < 1<<len(vars); mask++ {
+		cases++
 		for i, k := range vars {
 			if mask&(1<<i) != 0 {
 				val := "1"
@@ -574,9 +576,11 @@ func TestFormalGitEnvContract(t *testing.T) {
 			t.Fatalf("mask=%05b: GIT_TERMINAL_PROMPT final val=%q, want \"0\"", mask, last["GIT_TERMINAL_PROMPT"])
 		}
 	}
+	t.Logf("gitEnv verified across %d cases", cases)
 }
 
 func TestFormalTransientPushErrorPartition(t *testing.T) {
+	cases := 0
 	transientPhrases := []string{
 		"timed out",
 		"connection reset",
@@ -589,6 +593,7 @@ func TestFormalTransientPushErrorPartition(t *testing.T) {
 	}
 	for _, p := range transientPhrases {
 		for _, variant := range []string{p, strings.ToUpper(p), "fatal: unable to access: " + p + " while pushing"} {
+			cases++
 			if !isTransientPushError(errors.New(variant)) {
 				t.Fatalf("isTransientPushError(%q) = false, want true", variant)
 			}
@@ -604,8 +609,10 @@ func TestFormalTransientPushErrorPartition(t *testing.T) {
 		"fatal: unable to access: The requested URL returned error: HTTP 403",
 		"fatal: unable to access: The requested URL returned error: HTTP 404",
 	} {
+		cases++
 		if isTransientPushError(errors.New(permanent)) {
 			t.Fatalf("isTransientPushError(%q) = true, want false", permanent)
 		}
 	}
+	t.Logf("isTransientPushError verified across %d cases", cases)
 }
