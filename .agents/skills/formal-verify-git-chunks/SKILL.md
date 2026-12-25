@@ -90,6 +90,7 @@ When an intended change modifies any covered function:
 2. Update the matching oracle or domain in `internal/cli/formal_test.go` to match the new contract.
    If a contract is added, renamed, or its enumerated case count changes, update `oracleEvidence` in `scripts/formal-verify-coverage.mjs` in the same change.
    If an edited implementation fragment is named by a mutation probe, update `mutationProbes` in the same change so each contract still has one failing probe.
+   If the oracle needs a new compile input, add it to `pinnedFiles` in `scripts/formal-verify-coverage.mjs` and `scripts/formal-verify-coverage.test.mjs` in the same change.
 3. Prove sensitivity by introducing a one-line break in the changed code (for example flipping `>` to `>=` in `chunk.go`, dropping the `:` check in `run.go`, or dropping `bytes < 1` in `size.go`), running `go test -count=1 -v -run '^TestFormal' ./internal/cli`, and confirming it fails with a clear counterexample before reverting the break.
 4. Run `gofmt -l internal/cli/formal_test.go`, `go vet ./...`, and `go test -count=1 -v -run '^TestFormal' ./internal/cli`, then refresh the fingerprint with `node scripts/formal-verify-coverage.mjs --write`.
 
