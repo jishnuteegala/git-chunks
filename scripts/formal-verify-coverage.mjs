@@ -75,6 +75,52 @@ function fingerprints(base = root) {
   return Object.fromEntries(pinnedFiles.map((file) => [file, digest(file, base)]));
 }
 
+function oracleInputManifest(base) {
+  const entries = new Map();
+  const visit = (relative) => {
+    let stat;
+    try {
+      stat = lstatSync(join(base, relative));
+    } catch {
+      entries.set(relative, "missing");
+      return;
+    }
+    if (stat.isSymbolicLink()) {
+      entries.set(relative, "symlink");
+      return;
+    }
+    if (stat.isFile()) {
+      try {
+        entries.set(relative, `file:${createHash("sha256").update(readFileSync(join(base, relative))).digest("hex")}`);
+      } catch {
+        entries.set(relative, "unreadable-file");
+      }
+      return;
+    }
+    if (!stat.isDirectory()) {
+      entries.set(relative, "other");
+      return;
+    }
+    entries.set(relative, "directory");
+    let children;
+    try {
+      children = readdirSync(join(base, relative)).sort();
+    } catch {
+      entries.set(relative, "unreadable-directory");
+      return;
+    }
+    for (const child of children) visit(`${relative}/${child}`);
+  };
+  visit("go.mod");
+  visit("internal/cli");
+  return entries;
+}
+
+function changedOracleInputs(before, base) {
+  const after = oracleInputManifest(base);
+  return [...new Set([...before.keys(), ...after.keys()])].filter((file) => before.get(file) !== after.get(file)).sort();
+}
+
 function readCoverage() {
   let text;
   try {
@@ -279,12 +325,12 @@ function writeCoverage(files) {
 rejectSymlinkedOracleInputs(root);
 
 if (args[0] === "--write") {
+  const inputManifest = oracleInputManifest(root);
   const snapshot = snapshotOracleInputs();
   const pinned = fingerprints(snapshot);
   runOracle(snapshot);
   runMutationProbe(snapshot);
-  const after = fingerprints();
-  const changed = pinnedFiles.filter((file) => pinned[file] !== after[file]);
+  const changed = changedOracleInputs(inputManifest, root);
   if (changed.length > 0) fail(`formal verification inputs changed while the oracle ran: ${changed.join(", ")}; coverage was not updated.`);
   writeCoverage(pinned);
   console.log(`formal verification coverage updated: ${pinnedFiles.length} files pinned.`);

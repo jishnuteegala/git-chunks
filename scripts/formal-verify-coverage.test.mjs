@@ -252,14 +252,14 @@ test("write mode rejects an unlisted formal test surface", () => withFixture((ro
   assert.equal(readFileSync(join(root, coverageRelative), "utf8"), before);
 }));
 
-test("write mode refuses to pin source that changes while the oracle runs", () => withFixture((root) => {
-  const coveredPath = JSON.stringify(join(root, "internal/cli/chunk.go"));
+test("write mode refuses to pin an oracle input that changes while the oracle runs", () => withFixture((root) => {
+  const coveredPath = JSON.stringify(join(root, "go.mod"));
   const formalPath = join(root, "internal/cli/formal_test.go");
-  const mutationHook = `\nfunc TestMain(m *testing.M) {\n\t_ = os.WriteFile(${coveredPath}, []byte("package cli\\n\\n// changed during oracle\\n"), 0o644)\n\tos.Exit(m.Run())\n}\n`;
+  const mutationHook = `\nfunc TestMain(m *testing.M) {\n\t_ = os.WriteFile(${coveredPath}, []byte("module example.com/changed\\n\\ngo 1.25.0\\n"), 0o644)\n\tos.Exit(m.Run())\n}\n`;
   writeFileSync(formalPath, readFileSync(formalPath, "utf8") + mutationHook);
   const result = run(root, ["--write"]);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /inputs changed while the oracle ran: internal\/cli\/chunk\.go/);
+  assert.match(result.stderr, /inputs changed while the oracle ran: go\.mod/);
   assert.equal(existsSync(join(root, coverageRelative)), false);
 }));
 
