@@ -121,6 +121,14 @@ test("coverage cannot add an unpinned file silently", () => withFixture((root) =
   assert.match(result.stderr, /unexpected pins: internal\/cli\/chunk_test\.go/);
 }));
 
+test("an unpinned production package file fails instead of escaping the oracle boundary", () => withFixture((root) => {
+  writeCoverage(root);
+  writeFileSync(join(root, "internal/cli/redact_runtime.go"), "package cli\n");
+  const result = run(root);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /does not account for production package files: internal\/cli\/redact_runtime\.go/);
+}));
+
 test("hand-maintained top-level metadata cannot persist beside the fingerprint", () => withFixture((root) => {
   writeCoverage(root);
   const path = join(root, coverageRelative);
@@ -231,11 +239,11 @@ test("write mode rejects assertions weakened behind exact case evidence", () => 
 
 test("write mode rejects symlinked oracle inputs", (t) => withFixture((root) => {
   const chunkPath = join(root, "internal/cli/chunk.go");
-  const targetPath = join(root, "internal/cli/chunk-target.go");
+  const targetPath = join(root, "chunk-target.go");
   writeFileSync(targetPath, readFileSync(chunkPath, "utf8"));
   rmSync(chunkPath);
   try {
-    symlinkSync("chunk-target.go", chunkPath, "file");
+    symlinkSync(targetPath, chunkPath, "file");
   } catch (error) {
     if (["EACCES", "EPERM", "ENOSYS"].includes(error.code)) return t.skip("file symlink creation is not permitted");
     throw error;

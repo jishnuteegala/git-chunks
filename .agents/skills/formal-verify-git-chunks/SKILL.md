@@ -53,7 +53,8 @@ The test file lives in `internal/cli/` so it can call the unexported functions d
 
 **Coverage fingerprint:** `coverage.json` pins the CRLF-normalized bytes of `go.mod`, `internal/cli/chunk.go`, `internal/cli/run.go`, `internal/cli/size.go`, `internal/cli/cli.go`, `internal/cli/push.go`, `internal/cli/git.go`, `internal/cli/log.go`, `internal/cli/signals_unix.go`, `internal/cli/signals_other.go`, and `internal/cli/formal_test.go`.
 These are exactly the files copied into the oracle snapshot: the covered implementation and oracle plus the module file and package dependencies needed to compile them.
-Unpinned package files cannot affect the oracle because they are not copied.
+Unpinned files are not copied into the oracle snapshot, so they cannot affect oracle execution.
+Because a new non-test file can still change production package behavior, check and write modes both reject unpinned non-test files directly in `internal/cli`; review their effect and pin them or move them out of the package.
 `node scripts/formal-verify-coverage.mjs` fails in CI when any pinned file changes without the fingerprint being refreshed.
 The fingerprint is not a substitute for the oracle: after an intended change, update the corpus or spec when semantics changed, then refresh the fingerprint with `node scripts/formal-verify-coverage.mjs --write`.
 The updater rejects symlinked oracle inputs, runs the oracle against an isolated input snapshot, requires pass events and exactly one correct case-count emission for every `TestFormal*` contract in the pinned oracle surface, and reruns the oracle once against a disposable snapshot carrying one contract-breaking mutation per contract.

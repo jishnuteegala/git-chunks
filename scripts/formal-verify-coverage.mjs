@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -150,6 +150,23 @@ function rejectSymlinkedOracleInputs(base) {
   for (const file of pinnedFiles) rejectSymlink(base, file);
 }
 
+function rejectUnpinnedProductionInputs(base) {
+  let entries;
+  try {
+    entries = readdirSync(join(base, "internal", "cli"), { withFileTypes: true });
+  } catch {
+    return;
+  }
+  const unpinned = entries
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => entry.name)
+    .filter((name) => !name.endsWith("_test.go") && !pinnedFiles.includes(`internal/cli/${name}`))
+    .sort();
+  if (unpinned.length > 0) {
+    fail(`formal verification coverage does not account for production package files: ${unpinned.map((name) => `internal/cli/${name}`).join(", ")}; review their effect on covered contracts, then pin them or move them out of internal/cli.`);
+  }
+}
+
 function copyOracleInputs(source, destination) {
   mkdirSync(join(destination, "internal", "cli"), { recursive: true });
   for (const file of pinnedFiles) copyFileSync(join(source, file), join(destination, file));
@@ -288,14 +305,15 @@ function writeCoverage(files) {
 }
 
 rejectSymlinkedOracleInputs(root);
+rejectUnpinnedProductionInputs(root);
 
 if (args[0] === "--write") {
-  const inputManifest = oracleInputManifest(root);
   const snapshot = snapshotOracleInputs();
+  const snapshotManifest = oracleInputManifest(snapshot);
   const pinned = fingerprints(snapshot);
   runOracle(snapshot);
   runMutationProbe(snapshot);
-  const changed = changedOracleInputs(inputManifest, root);
+  const changed = changedOracleInputs(snapshotManifest, root);
   if (changed.length > 0) fail(`formal verification inputs changed while the oracle ran: ${changed.join(", ")}; coverage was not updated.`);
   writeCoverage(pinned);
   console.log(`formal verification coverage updated: ${pinnedFiles.length} files pinned.`);
