@@ -17,6 +17,7 @@ env:
   ACTIONLINT_WINDOWS_AMD64_SHA256: 7f12f1801bca3d480d67aaf7774f4c2a6359a3ca8eebe382c95c10c9704aa731
   GOLANGCI_LINT_VERSION: v2.12.2
   GORELEASER_VERSION: v2.17.0
+  NODE_VERSION: 24.24.0
 
 jobs:
   conventional-commits:
@@ -41,7 +42,7 @@ jobs:
           cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.24.0
+          node-version: ${{ env.NODE_VERSION }}
       - name: Verify formatting and module files
         run: |
           test -z "$(gofmt -l cmd internal)"
@@ -97,7 +98,7 @@ jobs:
           cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.24.0
+          node-version: ${{ env.NODE_VERSION }}
       - name: Test release scripts
         run: |
           node --test scripts/*.test.mjs
