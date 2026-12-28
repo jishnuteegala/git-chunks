@@ -38,9 +38,19 @@ Preconditions:
   The local log holds both chunk commits, the remote holds only the first, and the working tree is clean.
   Disable the rejection and rerun the same command.
   The preserved second commit pushes, the run prints `Nothing to commit.`, and exit code is 0.
-- **Remote ahead.** Push from a second clone (`git clone remote.git ahead-clone; commit; push` - the fresh clone needs `user.name`/`user.email` set when no global identity exists) so the remote moves ahead - `remote.git` is bare, so committing inside it is not possible.
-  Then run `-p`.
+- **Remote ahead.** Push from a second clone so the remote moves ahead - `remote.git` is bare, so committing inside it is not possible.
+  Run `git clone -c commit.gpgsign=false --origin origin scratch/push/remote.git scratch/push/ahead-clone`.
+  Run `git -C scratch/push/ahead-clone config user.name verify` and `git -C scratch/push/ahead-clone config user.email verify@example.com`.
+  Run `git -C scratch/push/ahead-clone commit -q --allow-empty -m ahead`, then `git -C scratch/push/ahead-clone push -q origin HEAD:refs/heads/main`.
+  The controlled Git environment strips every ambient `GIT_*` variable and re-exports only the isolation set, keeping ambient system/global/environment-config settings, `GIT_CONFIG` redirection, repository-location and protocol overrides, attribute sources, default user ignore and attribute files, system attributes, identity variables, template hooks, clone defaults, push defaults, and status settings out of the fixture.
+  The explicit origin, push refspec, clone-local identity, and signing override keep the fixture's exact commands deterministic inside that controlled environment.
+  Record the worktree head with `before=$(git -C scratch/push/work rev-parse HEAD)`.
+  Create pending work with `printf 'pending\n' > scratch/push/work/pending.txt`.
+  Then run `"$BIN" -C scratch/push/work -n 1 -p`.
   Exit code is 1, stderr wraps `remote origin/main is ahead; integrate it before pushing` inside `could not check for existing unpushed commits; no new commits were created: ...`, and no new commits are created.
+  Run `test "$(git -C scratch/push/work rev-parse HEAD)" = "$before"`.
+  Run `test -z "$(git -C scratch/push/work diff --cached --name-only)"`.
+  `git -C scratch/push/work status --porcelain --untracked-files=all` shows `?? pending.txt` under the controlled Git config.
 - **Spacing contract.** With `-p --spacing 1s-1s` and two chunks, the run sleeps once between pushes.
   On `--dry-run` with no unpushed leftovers, the plan prints the expected total spacing delay.
 
