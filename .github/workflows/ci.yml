@@ -29,7 +29,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Validate commit subjects
-        uses: jishnuteegala/.github/actions/conventional-commits@e8370ed55e6a6bc27ac2443dd15a406393dfe7d8 # v1
+        uses: jishnuteegala/.github/actions/conventional-commits@e3ae047dd9902adfee65cf24da74dbc38b41f3eb # v1
 
   quality:
     runs-on: ubuntu-latest
