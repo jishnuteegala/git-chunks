@@ -117,7 +117,12 @@ async function queryExisting(pkg) {
     validateExisting(actual, pkg.json, pkg.packed);
     return true;
   }
-  const url = `https://registry.npmjs.org/${encodeURIComponent(pkg.json.name)}/${encodeURIComponent(version)}`;
+  const allowedPackageNames = new Map(
+    ["git-chunks", ...platforms.map((platform) => `git-chunks-${platform.key}`)].map((name) => [name, name]),
+  );
+  const packageName = allowedPackageNames.get(pkg.json.name);
+  if (!packageName) throw new Error(`unexpected package name ${pkg.json.name}`);
+  const url = `https://registry.npmjs.org/${encodeURIComponent(packageName)}/${encodeURIComponent(version)}`;
   const { status, body } = await new Promise((resolveRequest, reject) => {
     const req = request(url, { headers: { accept: "application/json" } }, (response) => {
       let body = "";
